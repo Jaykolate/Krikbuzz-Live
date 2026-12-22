@@ -2,13 +2,17 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
+import { demoSimulator } from './services/simulator.service.js';
 
 const app = createApp();
 const server = http.createServer(app);
 
 const startServer = async () => {
+  let dbReady = false;
+
   try {
     await connectDatabase(env.mongodbUri);
+    dbReady = true;
   } catch (err) {
     console.error(`[db] Failed initial MongoDB connection: ${err.message}`);
     console.warn('[server] Starting in degraded mode; /api/health will report database status.');
@@ -19,10 +23,19 @@ const startServer = async () => {
       `[server] Krikbuzz Live backend listening on http://localhost:${env.port} (${env.nodeEnv})`
     );
   });
+
+  if (dbReady && env.simulatorEnabled && env.nodeEnv !== 'test') {
+    try {
+      await demoSimulator.start();
+    } catch (err) {
+      console.error(`[simulator] Failed to start: ${err.message}`);
+    }
+  }
 };
 
 const shutdown = async (signal) => {
   console.log(`\n[server] Received ${signal}. Shutting down gracefully...`);
+  demoSimulator.stop();
   server.close(async () => {
     await disconnectDatabase();
     process.exit(0);

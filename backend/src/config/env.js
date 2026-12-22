@@ -21,6 +21,11 @@ const getJwtSecret = () => {
   return 'dev-only-jwt-secret-do-not-use-in-prod';
 };
 
+const parseBoolean = (raw, fallback) => {
+  if (raw === undefined) return fallback;
+  return String(raw).trim().toLowerCase() !== 'false';
+};
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT) || 5000,
@@ -29,4 +34,7 @@ export const env = {
   jwtSecret: getJwtSecret(),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS) || 10,
+  simulatorEnabled: parseBoolean(process.env.SIMULATOR_ENABLED, true),
+  simulatorIntervalMs: Math.min(Math.max(Number(process.env.SIMULATOR_INTERVAL_MS) || 2500, 100), 3000),
+  demoOversLimit: Math.min(Math.max(Number(process.env.DEMO_OVERS_LIMIT) || 5, 1), 20),
 };

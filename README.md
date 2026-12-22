@@ -128,6 +128,17 @@ Sample response (`200 OK` when MongoDB is connected, `503 Service Unavailable` w
 - Innings scores are recalculated directly from persisted `Ball` documents for accuracy.
 - 2nd innings starts automatically from `innings_break` with `target = innings1.runs + 1` and finishes when overs end, 10 wickets fall, or the target is chased.
 
+### Live Match Simulator (Phase 4)
+
+The backend automatically starts an always-live demo match with ID `demo` when MongoDB connects (`SIMULATOR_ENABLED=true`). It generates one delivery every `SIMULATOR_INTERVAL_MS` (default `2500` ms, clamped `<= 3000` ms), persists every ball via `recordDelivery()`, and loops indefinitely across match cycles while keeping `Match.lastSeq` strictly monotonic.
+
+| Method | Path                    | Auth / Role          | Description                                      |
+| ------ | ----------------------- | -------------------- | ------------------------------------------------ |
+| GET    | `/api/simulator/status` | Public               | Returns running state, cycle, interval, lastSeq  |
+| POST   | `/api/simulator/start`  | Bearer JWT + `admin` | Starts the `demo` match simulator                |
+| POST   | `/api/simulator/stop`   | Bearer JWT + `admin` | Stops the `demo` match simulator                 |
+| POST   | `/api/simulator/tick`   | Bearer JWT + `admin` | Generates and persists one simulated delivery    |
+
 #### Seeding an Admin User
 
 Public signup always creates `fan` accounts. To bootstrap an `admin` account locally, configure `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` and run:
@@ -149,7 +160,7 @@ npm test
 - [x] **Phase 1 – Project Setup**
 - [x] **Phase 2 – Authentication**
 - [x] **Phase 3 – Cricket Data Model**
-- [ ] Phase 4 – Live Match Simulator
+- [x] **Phase 4 – Live Match Simulator**
 - [ ] Phase 5 – WebSocket Realtime System
 - [ ] Phase 6 – Predictions and Leaderboard
 - [ ] Phase 7 – Fan Chat

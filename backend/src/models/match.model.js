@@ -100,6 +100,12 @@ const matchSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    // Increments each time a looping demo match resets into a new cycle.
+    cycle: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
     result: {
       type: String,
       default: null,
