@@ -15,6 +15,8 @@ export const getDatabaseStatus = () => {
 
 export const isDatabaseConnected = () => mongoose.connection.readyState === 1;
 
+let listenersAttached = false;
+
 export const connectDatabase = async (uri = env.mongodbUri) => {
   if (!uri) {
     throw new Error('MONGODB_URI is not configured.');
@@ -22,17 +24,25 @@ export const connectDatabase = async (uri = env.mongodbUri) => {
 
   mongoose.set('strictQuery', true);
 
-  mongoose.connection.on('connected', () => {
-    console.log(`[db] MongoDB connected: ${mongoose.connection.host}/${mongoose.connection.name}`);
-  });
+  if (!listenersAttached) {
+    listenersAttached = true;
 
-  mongoose.connection.on('error', (err) => {
-    console.error(`[db] MongoDB connection error: ${err.message}`);
-  });
+    mongoose.connection.on('connected', () => {
+      console.log(`[db] MongoDB connected: ${mongoose.connection.host}/${mongoose.connection.name}`);
+    });
 
-  mongoose.connection.on('disconnected', () => {
-    console.warn('[db] MongoDB disconnected');
-  });
+    mongoose.connection.on('error', (err) => {
+      console.error(`[db] MongoDB connection error: ${err.message}`);
+    });
+
+    mongoose.connection.on('disconnected', () => {
+      console.warn('[db] MongoDB disconnected');
+    });
+  }
+
+  if (mongoose.connection.readyState === 1) {
+    return mongoose.connection;
+  }
 
   await mongoose.connect(uri, {
     serverSelectionTimeoutMS: 5000,

@@ -1,61 +1,84 @@
 # Krikbuzz Live
 
-**A Live Cricket Match Centre with AI**, built incrementally with the MERN stack (**React**, **Node.js**, **Express**, **MongoDB**).
+**A Live Cricket Match Centre with AI**, built incrementally across 10 milestones with the MERN stack (**React**, **Node.js**, **Express**, **MongoDB**), WebSockets, and AI integration.
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  Client["React + Vite Frontend (Vercel)"] -->|REST /api| API["Express API Server"]
+  Client <-->|WebSocket /ws?afterSeq=n| WS["WebSocket Hub"]
+  Sim["Always-Live 'demo' Simulator (2.5s)"] -->|recordDelivery| MatchSvc["Match & Scoring Engine"]
+  API --> Auth["JWT Auth & RBAC"]
+  API --> MatchSvc
+  API --> Pred["Predictions & Leaderboard"]
+  API --> Chat["Fan Chat (429 Limit + 422 Mod)"]
+  API --> QA["Grounded Match Q&A"]
+  MatchSvc --> Bus["matchEvents Bus"]
+  Bus --> WS
+  Bus --> Comm["Async AI Commentary (non-blocking)"]
+  Bus --> Pred
+  Comm --> DB[("MongoDB")]
+  MatchSvc --> DB
+  Pred --> DB
+  Chat --> DB
+  QA --> DB
+```
 
 ## Tech Stack
 
-- **Frontend:** React 18, Vite
-- **Backend:** Node.js 20+, Express 4
-- **Database:** MongoDB (via Mongoose)
-- **Realtime (Phase 5):** WebSockets (`/ws`)
-- **AI (Phase 7–8):** Chat moderation, ball-by-ball commentary, grounded match Q&A
+- **Frontend:** React 18, Vite, responsive broadcast-dark CSS (mobile-first)
+- **Backend:** Node.js 20+, Express 4, `ws` WebSocket Server, `bcryptjs`, `jsonwebtoken`
+- **Database:** MongoDB (via Mongoose 8)
+- **AI:** Optional Gemini (`GEMINI_API_KEY`) or OpenAI (`OPENAI_API_KEY`) with deterministic local fallbacks for moderation, commentary, and grounded Q&A
 
 ## Project Structure
 
 ```text
 Krikbuzz_Live/
 ├── backend/
+│   ├── api/
+│   │   └── index.js                # Vercel serverless REST entry point
+│   ├── vercel.json                 # Vercel serverless routing config
 │   ├── .env.example
 │   ├── package.json
 │   ├── src/
-│   │   ├── app.js              # Express app & middleware
-│   │   ├── server.js           # HTTP server & DB bootstrap
-│   │   ├── config/             # Environment & MongoDB connection
-│   │   ├── controllers/        # Route handlers (health check)
-│   │   ├── middleware/         # 404 & centralized error handler
-│   │   ├── models/             # Mongoose models (Phase 2+)
-│   │   ├── routes/             # API routers (/api/health)
-│   │   ├── services/           # Business logic & simulator (Phase 4+)
-│   │   ├── sockets/            # WebSocket server (Phase 5)
-│   │   └── utils/              # Shared helpers
-│   └── tests/
-│       └── health.test.js      # Phase 1 API tests
+│   │   ├── app.js                  # Express app & middleware
+│   │   ├── server.js               # HTTP + /ws + simulator + AI handlers entry
+│   │   ├── config/                 # Environment & MongoDB connection
+│   │   ├── controllers/            # health, auth, match, prediction, chat, ai
+│   │   ├── middleware/             # errorHandler, auth/RBAC, chat rate limiter
+│   │   ├── models/                 # User, Match, Innings, Ball, Prediction, LeaderboardEntry, ChatMessage
+│   │   ├── routes/                 # /api/health, /api/auth, /api/matches, /api/simulator
+│   │   ├── services/               # scoring, match, simulator, matchEvents, prediction, moderation, chat, commentary, matchQa, aiProvider
+│   │   ├── sockets/                # wsServer (/ws with sequence replay & dedup)
+│   │   └── utils/                  # auth helpers, seedAdmin script
+│   └── tests/                      # 11 test suites (Phases 1–10 + full-stack E2E)
 ├── frontend/
+│   ├── vercel.json                 # Vercel SPA build & security headers
 │   ├── .env.example
 │   ├── index.html
 │   ├── package.json
-│   ├── vite.config.js          # Dev server & /api proxy
+│   ├── vite.config.js              # Dev server & /api + /ws proxies
 │   └── src/
-│       ├── api/                # API fetch wrapper
-│       ├── components/         # UI components (Phase 9)
-│       ├── hooks/              # Custom hooks (Phase 5+)
-│       ├── pages/              # Views (Phase 9)
-│       ├── utils/              # Shared helpers
-│       ├── App.jsx             # Phase 1 health status shell
-│       ├── index.css           # Base theme styles
-│       └── main.jsx            # Entry point
+│       ├── api/client.js           # REST + WebSocket client helpers
+│       ├── hooks/                  # useAuth, useMatchLive (reconnect replay)
+│       ├── components/             # Header, AuthModal, Scoreboard, CommentaryFeed, PredictionsPanel, LeaderboardPanel, FanChatPanel, AskMatchPanel
+│       ├── App.jsx                 # Mobile-first responsive match centre
+│       ├── index.css               # Design system & responsive grid
+│       └── main.jsx
 ├── .gitignore
 └── README.md
 ```
 
-## Getting Started
+## Local Development Setup
 
 ### Prerequisites
 
 - Node.js >= 20
-- MongoDB running locally (or a MongoDB Atlas URI)
+- MongoDB running locally (or a MongoDB Atlas connection string)
 
-### 1. Backend Setup
+### 1. Backend
 
 ```bash
 cd backend
@@ -64,140 +87,104 @@ npm install
 npm run dev
 ```
 
-The backend runs on `http://localhost:5000`.
+Starts the REST API on `http://localhost:5000`, WebSocket feed on `ws://localhost:5000/ws`, and the always-live `demo` match simulator (every 2.5s).
 
-### 2. Frontend Setup
+To bootstrap an admin user (public signup always creates `fan` accounts):
+
+```bash
+cd backend
+# Set ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD in backend/.env first
+npm run seed:admin
+```
+
+### 2. Frontend
 
 ```bash
 cd frontend
 cp .env.example .env
+# In local dev leave VITE_API_URL and VITE_WS_URL empty to use Vite proxies
 npm install
 npm run dev
 ```
 
-The frontend runs on `http://localhost:5173` and proxies `/api` requests to the backend.
+Open `http://localhost:5173`.
 
-## API Endpoints
+## API & WebSocket Contracts
 
-### Health (Phase 1)
-
-| Method | Path          | Description                                      |
-| ------ | ------------- | ------------------------------------------------ |
-| GET    | `/`           | Service metadata and pointer to `/api/health`    |
-| GET    | `/api/health` | Returns server uptime and MongoDB health status  |
-
-Sample response (`200 OK` when MongoDB is connected, `503 Service Unavailable` when disconnected):
-
-```json
-{
-  "status": "ok",
-  "service": "krikbuzz-live-backend",
-  "environment": "development",
-  "timestamp": "2026-12-22T04:05:00.000Z",
-  "uptimeSeconds": 12.34,
-  "database": {
-    "status": "connected"
-  }
-}
-```
-
-### Authentication & Authorization (Phase 2)
-
-| Method | Path                       | Auth / Role        | Description                                            |
-| ------ | -------------------------- | ------------------ | ------------------------------------------------------ |
-| POST   | `/api/auth/signup`         | Public             | Registers a new `fan` user (ignores client `role`)     |
-| POST   | `/api/auth/login`          | Public             | Verifies credentials and returns a signed JWT + user   |
-| GET    | `/api/auth/me`             | Bearer JWT         | Returns the currently authenticated user               |
-| GET    | `/api/auth/admin/status`   | Bearer JWT + `admin` | Verifies server-side admin role authorization        |
-| PATCH  | `/api/auth/users/:id/role` | Bearer JWT + `admin` | Updates a user's role (`fan` or `admin`)             |
-
-### Matches & Scoring (Phase 3)
-
-| Method | Path                        | Auth / Role          | Description                                                        |
-| ------ | --------------------------- | -------------------- | ------------------------------------------------------------------ |
-| GET    | `/api/matches`              | Public               | Lists all matches with innings score summaries                     |
-| GET    | `/api/matches/:matchId`     | Public               | Returns full match scoreboard, innings summaries, and recent balls |
-| GET    | `/api/matches/:matchId/balls` | Public             | Sequence-ordered ball feed (`?afterSeq=0&innings=1&limit=100`)     |
-| POST   | `/api/matches`              | Bearer JWT + `admin` | Creates a new match and initial 1st innings                        |
-| POST   | `/api/matches/:matchId/balls` | Bearer JWT + `admin` | Records a validated delivery and updates innings/match state     |
-
-**Delivery & Sequence Rules:**
-- Every persisted ball receives a strictly monotonic per-match `seq` (`1, 2, 3, ...`) generated atomically via `Match.lastSeq`.
-- Legal deliveries (`none`, `bye`, `leg_bye`) increment `legalBalls` and advance the over (`0.1` → `0.6` → `1.0`).
-- Non-legal deliveries (`wide`, `no_ball`, `penalty`) add runs/extras and increment `seq` without consuming a legal ball slot.
-- Innings scores are recalculated directly from persisted `Ball` documents for accuracy.
-- 2nd innings starts automatically from `innings_break` with `target = innings1.runs + 1` and finishes when overs end, 10 wickets fall, or the target is chased.
-
-### Live Match Simulator (Phase 4)
-
-The backend automatically starts an always-live demo match with ID `demo` when MongoDB connects (`SIMULATOR_ENABLED=true`). It generates one delivery every `SIMULATOR_INTERVAL_MS` (default `2500` ms, clamped `<= 3000` ms), persists every ball via `recordDelivery()`, and loops indefinitely across match cycles while keeping `Match.lastSeq` strictly monotonic.
+### Health & Simulator
 
 | Method | Path                    | Auth / Role          | Description                                      |
 | ------ | ----------------------- | -------------------- | ------------------------------------------------ |
-| GET    | `/api/simulator/status` | Public               | Returns running state, cycle, interval, lastSeq  |
-| POST   | `/api/simulator/start`  | Bearer JWT + `admin` | Starts the `demo` match simulator                |
-| POST   | `/api/simulator/stop`   | Bearer JWT + `admin` | Stops the `demo` match simulator                 |
-| POST   | `/api/simulator/tick`   | Bearer JWT + `admin` | Generates and persists one simulated delivery    |
+| GET    | `/`                     | Public               | Service metadata                                 |
+| GET    | `/api/health`           | Public               | `200 ok` when DB connected, `503 degraded` else  |
+| GET    | `/api/simulator/status` | Public               | Simulator running state, cycle, interval, lastSeq |
+| POST   | `/api/simulator/start`  | Bearer JWT + `admin` | Start the `demo` simulator                       |
+| POST   | `/api/simulator/stop`   | Bearer JWT + `admin` | Stop the `demo` simulator                        |
+| POST   | `/api/simulator/tick`   | Bearer JWT + `admin` | Trigger one simulated delivery immediately       |
 
-### WebSocket Realtime Feed (Phase 5)
+### Authentication & Authorization
 
-Connect to `ws://localhost:5000/ws?matchId=demo` (or via Vite dev proxy `ws://localhost:5173/ws`).
+| Method | Path                       | Auth / Role          | Description                                          |
+| ------ | -------------------------- | -------------------- | ---------------------------------------------------- |
+| POST   | `/api/auth/signup`         | Public               | Register a `fan` user (ignores client `role`)        |
+| POST   | `/api/auth/login`          | Public               | Authenticate and receive signed JWT + user           |
+| GET    | `/api/auth/me`             | Bearer JWT           | Return current authenticated user                    |
+| GET    | `/api/auth/admin/status`   | Bearer JWT + `admin` | Verify admin authorization                           |
+| PATCH  | `/api/auth/users/:id/role` | Bearer JWT + `admin` | Update a user's role (`fan` or `admin`)              |
 
-- **Fresh connection:** Sends `connected` followed by a `snapshot` (match, innings, recent balls), then streams every new delivery live with strictly monotonic `seq`.
-- **Reconnect / Replay:** Connect with `?matchId=demo&afterSeq=<lastSeenSeq>` (or send `{ "type": "replay", "afterSeq": <n> }`). The server sends `replay_start`, all missed balls (`replayed: true`), and `replay_end`, while buffering concurrent live deliveries and deduplicating by `seq` so clients never miss or duplicate a ball.
-- **Client messages:** `ping` → `pong`, `replay` (`{ type: "replay", afterSeq }`), `subscribe` (`{ type: "subscribe", matchId, afterSeq }`).
+### Matches, Scoring, Predictions, Chat & AI
 
-### Predictions & Leaderboard (Phase 6)
+| Method | Path                                   | Auth / Role          | Description                                                       |
+| ------ | -------------------------------------- | -------------------- | ----------------------------------------------------------------- |
+| GET    | `/api/matches`                         | Public               | List matches with innings summaries                               |
+| GET    | `/api/matches/:matchId`                | Public               | Full scoreboard, innings, and recent balls                        |
+| GET    | `/api/matches/:matchId/balls`          | Public               | Sequence-ordered balls (`?afterSeq=0&innings=1&limit=100`)        |
+| POST   | `/api/matches`                         | Bearer JWT + `admin` | Create match + 1st innings                                        |
+| POST   | `/api/matches/:matchId/balls`          | Bearer JWT + `admin` | Record validated delivery (monotonic `seq`, legal/illegal rules)  |
+| POST   | `/api/matches/:matchId/predictions`    | Bearer JWT           | Predict next over (1 per fan per over, locked on ball 1 → `409`)  |
+| GET    | `/api/matches/:matchId/predictions/me` | Bearer JWT           | Current fan's predictions for active cycle                        |
+| GET    | `/api/matches/:matchId/predictions`    | Public               | Match predictions + next open over                                |
+| GET    | `/api/matches/:matchId/leaderboard`    | Public               | Ranked leaderboard (`totalPoints`, `exactHits`, `wicketHits`)     |
+| GET    | `/api/matches/:matchId/chat`           | Public               | Recent approved fan chat messages                                 |
+| POST   | `/api/matches/:matchId/chat`           | Bearer JWT           | Post chat (`429` rate limit, `422` moderation block)              |
+| POST   | `/api/matches/:matchId/ask`            | Public               | Grounded match Q&A (refuses unsupported/speculative questions)    |
 
-| Method | Path                                    | Auth / Role | Description                                                   |
-| ------ | --------------------------------------- | ----------- | ------------------------------------------------------------- |
-| POST   | `/api/matches/:matchId/predictions`     | Bearer JWT  | Submit one prediction per over (`over`, `predictedRuns`, `predictedWicket`) |
-| GET    | `/api/matches/:matchId/predictions/me`  | Bearer JWT  | List the signed-in fan's predictions for the current cycle    |
-| GET    | `/api/matches/:matchId/predictions`     | Public      | List match predictions and the next open over                 |
-| GET    | `/api/matches/:matchId/leaderboard`     | Public      | Ranked leaderboard sorted by points, exact hits, wicket hits  |
+### WebSocket `/ws`
 
-**Locking & Scoring Rules:**
-- Strictly **one prediction per fan per over** (enforced via unique DB index; duplicates return `409 Conflict`).
-- Predictions for an over **lock immediately** as soon as the first delivery (legal or illegal) is recorded for that over (`409 Conflict`).
-- **Points:** Exact runs = `10`, off by 1 = `6`, off by 2 = `4`, off by 3–4 = `2`, else `0`; plus `+3` bonus when `predictedWicket` matches whether any wicket fell in the over.
-- Completed overs auto-score idempotently via `matchEvents` and broadcast `leaderboard_update` over `/ws`.
+- **Connect:** `ws://<host>/ws?matchId=demo` (or `&afterSeq=<lastSeenSeq>` to replay missed balls without duplicates).
+- **Server events:** `connected`, `snapshot`, `replay_start`, `ball` (`replayed: true|false`), `replay_end`, `commentary_update`, `leaderboard_update`, `chat_message`, `cycle_reset`, `pong`, `error`.
+- **Client messages:** `{ "type": "ping" }`, `{ "type": "replay", "afterSeq": 12 }`, `{ "type": "subscribe", "matchId": "demo", "afterSeq": 0 }`.
 
-### Fan Chat & Moderation (Phase 7)
-
-| Method | Path                        | Auth / Role | Description                                                               |
-| ------ | --------------------------- | ----------- | ------------------------------------------------------------------------- |
-| GET    | `/api/matches/:matchId/chat` | Public      | Fetch recent approved chat messages for the match                         |
-| POST   | `/api/matches/:matchId/chat` | Bearer JWT  | Post a message (sliding-window rate limit `429`, moderation blocked `422`) |
-
-- Approved messages are persisted in MongoDB and broadcast immediately as `chat_message` over `/ws`.
-- Rate limiting defaults to `5` messages per `10s` per user per match (`CHAT_RATE_LIMIT_MAX`, `CHAT_RATE_LIMIT_WINDOW_MS`) and returns `429 Too Many Requests` with `Retry-After`.
-- Moderation combines deterministic abuse/spam/threat rules with optional Gemini/OpenAI review (`GEMINI_API_KEY` or `OPENAI_API_KEY`) and returns **HTTP `422 Unprocessable Entity`** without persisting or broadcasting blocked messages.
-
-### AI Commentary & Grounded Match Q&A (Phase 8)
-
-| Method | Path                       | Auth / Role | Description                                                        |
-| ------ | -------------------------- | ----------- | ------------------------------------------------------------------ |
-| POST   | `/api/matches/:matchId/ask` | Public      | Grounded match Q&A (`{ question }`) backed strictly by stored data |
-
-- **Non-blocking AI commentary:** Every recorded ball triggers async commentary generation via `matchEvents` (`setImmediate`). The live `ball` event broadcasts immediately without waiting; once ready, `Ball.commentary` is saved and `commentary_update` is broadcast over `/ws`.
-- **Grounded Q&A:** Answers score, overs, run rate, extras, boundaries, target/RRR, top batter, top bowler, player stats, last ball, venue, toss, and result strictly from stored `Match`, `Innings`, and `Ball` records. Unsupported, speculative, off-topic, career, or unknown-player questions return `{ grounded: true, refused: true }` with zero invented statistics.
-- Works out of the box with deterministic local fallbacks when no external AI API key is configured.
-
-#### Seeding an Admin User
-
-Public signup always creates `fan` accounts. To bootstrap an `admin` account locally, configure `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` and run:
+## Running Tests & Builds
 
 ```bash
-cd backend
-npm run seed:admin
-```
-
-## Running Tests
-
-```bash
+# Backend unit, integration, WebSocket concurrency & E2E tests (requires local MongoDB)
 cd backend
 npm test
+
+# Frontend production build
+cd ../frontend
+npm run build
 ```
+
+## Deployment on Vercel
+
+### Important Architectural Note on Vercel Serverless
+- The **frontend (`frontend/`)** deploys natively on **Vercel** using [frontend/vercel.json](frontend/vercel.json).
+- The **backend (`backend/`)** includes [backend/vercel.json](backend/vercel.json) and [backend/api/index.js](backend/api/index.js) so all **REST API routes** run on Vercel Serverless Functions.
+- However, Vercel Serverless Functions are stateless and ephemeral: they **cannot** keep persistent `/ws` WebSocket connections open or run an infinite background `setTimeout` match simulator loop. For the full live WebSocket + always-live `demo` simulator experience in production, deploy `backend/` as a persistent Node process (e.g., **Render**, **Railway**, or **Fly.io** running `npm start`) with MongoDB Atlas, and point the Vercel frontend at that host.
+
+### 1. Deploy Frontend on Vercel
+1. Import `Jaykolate/Krikbuzz-Live` in the Vercel dashboard.
+2. Set **Root Directory** to `frontend`.
+3. Configure Environment Variables:
+   - `VITE_API_URL=https://<your-backend-host>`
+   - `VITE_WS_URL=wss://<your-backend-host>/ws`
+4. Deploy (Vercel auto-runs `npm run build` and serves `dist/` with SPA rewrites).
+
+### 2. Deploy Backend (REST + Live WebSocket + Simulator)
+- **Full realtime mode (recommended):** Deploy `backend/` on a persistent Node 20+ host with start command `npm start` and env vars `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `CLIENT_ORIGIN=https://<your-vercel-app>.vercel.app`, `SIMULATOR_ENABLED=true`, and optional `GEMINI_API_KEY` / `OPENAI_API_KEY`.
+- **Serverless REST-only mode on Vercel:** Import the same repo as a second Vercel project with **Root Directory** set to `backend` and set the same env vars (`SIMULATOR_ENABLED=false`).
 
 ## Development Roadmap
 
@@ -210,4 +197,4 @@ npm test
 - [x] **Phase 7 – Fan Chat**
 - [x] **Phase 8 – AI Integration**
 - [x] **Phase 9 – Frontend**
-- [ ] Phase 10 – Testing and Deployment
+- [x] **Phase 10 – Testing and Deployment**
