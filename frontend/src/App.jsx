@@ -28,6 +28,7 @@ function App() {
     leaderboard,
     chatMessages,
     openPrediction,
+    inningsSummaries,
     loading,
     error,
     connectionState,
@@ -49,12 +50,12 @@ function App() {
 
       <main className="main-container">
         {loading && !match ? (
-          <section className="card loading-state">
+          <section className="card loading-state" role="status" aria-live="polite">
             <div className="spinner" aria-hidden="true" />
             <p>Connecting to live match centre...</p>
           </section>
         ) : error && !match ? (
-          <section className="card error-state">
+          <section className="card error-state" role="alert">
             <h2>Unable to Load Match</h2>
             <p className="muted">{error}</p>
             <button type="button" className="btn-primary" onClick={reload}>
@@ -65,7 +66,7 @@ function App() {
           <div className="match-grid">
             <div className="main-column">
               {error && (
-                <div className="alert alert-warn">
+                <div className="alert alert-warn" role="alert">
                   Connection issue: {error}{' '}
                   <button type="button" className="btn-inline" onClick={reload}>
                     Retry
@@ -73,23 +74,43 @@ function App() {
                 </div>
               )}
               <Scoreboard match={match} innings={innings} balls={balls} />
+              {inningsSummaries.length > 0 && (
+                <section className="card summary-card" aria-label="AI Innings Summary">
+                  <div className="card-header">
+                    <h2>Innings Highlights</h2>
+                    <span className="meta-chip open-chip">AI Summary</span>
+                  </div>
+                  {inningsSummaries.map((item) => (
+                    <div key={item.inningsNumber} className="summary-block">
+                      <p className="summary-headline">{item.summary.headline}</p>
+                      <ul className="summary-list">
+                        {item.summary.highlights.map((h, i) => (
+                          <li key={i}>{h}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </section>
+              )}
               <CommentaryFeed balls={balls} />
             </div>
 
             <aside className="side-column">
               <div className="card side-card">
-                <nav className="side-tabs" aria-label="Match centre panels">
+                <div className="side-tabs" role="tablist" aria-label="Match centre panels">
                   {SIDE_TABS.map((tab) => (
                     <button
                       key={tab.key}
                       type="button"
+                      role="tab"
+                      aria-selected={activeSideTab === tab.key}
                       className={activeSideTab === tab.key ? 'side-tab active' : 'side-tab'}
                       onClick={() => setActiveSideTab(tab.key)}
                     >
                       {tab.label}
                     </button>
                   ))}
-                </nav>
+                </div>
 
                 {activeSideTab === 'predict' && (
                   <PredictionsPanel

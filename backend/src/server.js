@@ -8,6 +8,10 @@ import {
   unregisterCommentaryHandlers,
 } from './services/commentary.service.js';
 import {
+  registerInningsSummaryHandlers,
+  unregisterInningsSummaryHandlers,
+} from './services/inningsSummary.service.js';
+import {
   registerPredictionHandlers,
   unregisterPredictionHandlers,
 } from './services/prediction.service.js';
@@ -18,6 +22,7 @@ const server = http.createServer(app);
 const wsHub = createWsServer(server);
 registerPredictionHandlers();
 registerCommentaryHandlers();
+registerInningsSummaryHandlers();
 app.locals.wsHub = wsHub;
 
 const startServer = async () => {
@@ -51,6 +56,7 @@ const shutdown = async (signal) => {
   demoSimulator.stop();
   unregisterPredictionHandlers();
   unregisterCommentaryHandlers();
+  unregisterInningsSummaryHandlers();
   await wsHub.close();
   server.close(async () => {
     await disconnectDatabase();

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchMyPredictions, submitPrediction } from '../api/client.js';
 
+const BUCKETS = [
+  { value: '0-5', label: '0–5 runs' },
+  { value: '6-10', label: '6–10 runs' },
+  { value: '11+', label: '11+ runs' },
+];
+
 export function PredictionsPanel({
   matchId,
   match,
@@ -9,8 +15,7 @@ export function PredictionsPanel({
   onRequireAuth,
   onSubmitted,
 }) {
-  const [predictedRuns, setPredictedRuns] = useState('8');
-  const [predictedWicket, setPredictedWicket] = useState(false);
+  const [bucket, setBucket] = useState('6-10');
   const [myPredictions, setMyPredictions] = useState([]);
   const [loadingMine, setLoadingMine] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -53,10 +58,9 @@ export function PredictionsPanel({
     setSubmitting(true);
     try {
       const res = await submitPrediction(matchId, {
-        inningsNumber: openPrediction.openInningsNumber,
+        innings: openPrediction.openInningsNumber,
         over: openPrediction.openOver,
-        predictedRuns: Number(predictedRuns),
-        predictedWicket,
+        bucket,
       });
 
       if (!res.ok) {
@@ -69,9 +73,7 @@ export function PredictionsPanel({
 
       setFeedback({
         type: 'success',
-        text: `Locked in: Over ${openPrediction.openOver + 1} — ${predictedRuns} runs${
-          predictedWicket ? ' + wicket' : ''
-        }.`,
+        text: `Locked in: Over ${openPrediction.openOver + 1} — ${bucket} runs.`,
       });
       await loadMine();
       if (onSubmitted) onSubmitted();
@@ -86,7 +88,8 @@ export function PredictionsPanel({
     openOver !== null &&
     myPredictions.some(
       (p) =>
-        p.inningsNumber === openPrediction.openInningsNumber && p.over === openOver
+        (p.innings ?? p.inningsNumber) === openPrediction.openInningsNumber &&
+        p.over === openOver
     );
 
   return (
@@ -103,34 +106,25 @@ export function PredictionsPanel({
       </div>
 
       <p className="muted-sm">
-        One prediction per over. Locks the instant the first ball is bowled. Exact runs = 10 pts,
-        wicket call bonus = +3 pts.
+        Pick the runs bucket for the next over. Locks when ball 1 is bowled. Right bucket ={' '}
+        <strong>10 pts</strong>, adjacent bucket = <strong>3 pts</strong>.
       </p>
 
       <form onSubmit={handleSubmit} className="pred-form">
-        <div className="pred-row">
-          <label className="field">
-            <span>Runs in Over {openOver !== null ? openOver + 1 : '—'}</span>
-            <input
-              type="number"
-              min="0"
-              max="36"
-              value={predictedRuns}
-              onChange={(e) => setPredictedRuns(e.target.value)}
+        <div className="bucket-grid" role="radiogroup" aria-label="Runs bucket prediction">
+          {BUCKETS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              role="radio"
+              aria-checked={bucket === item.value}
+              className={bucket === item.value ? 'bucket-btn active' : 'bucket-btn'}
+              onClick={() => setBucket(item.value)}
               disabled={openOver === null || alreadyPredictedOpen || submitting}
-              required
-            />
-          </label>
-
-          <label className="checkbox-field">
-            <input
-              type="checkbox"
-              checked={predictedWicket}
-              onChange={(e) => setPredictedWicket(e.target.checked)}
-              disabled={openOver === null || alreadyPredictedOpen || submitting}
-            />
-            <span>Wicket falls (+3 pts)</span>
-          </label>
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
         <button
@@ -144,12 +138,16 @@ export function PredictionsPanel({
               ? `Predicted for Over ${openOver + 1}`
               : submitting
                 ? 'Submitting...'
-                : 'Lock Prediction'}
+                : `Lock ${bucket} Prediction`}
         </button>
       </form>
 
       {feedback && (
-        <p className={`alert ${feedback.type === 'error' ? 'alert-error' : 'alert-success'}`}>
+        <p
+          role="status"
+          aria-live="polite"
+          className={`alert ${feedback.type === 'error' ? 'alert-error' : 'alert-success'}`}
+        >
           {feedback.text}
         </p>
       )}
@@ -159,7 +157,7 @@ export function PredictionsPanel({
         {!user ? (
           <p className="muted-sm">Sign in to track your predictions and points.</p>
         ) : loadingMine ? (
-          <p className="muted-sm">Loading your predictions...</p>
+          <p className="muted-sm" role="status">Loading your predictions...</p>
         ) : myPredictions.length === 0 ? (
           <p className="muted-sm">No predictions placed in this cycle yet.</p>
         ) : (
@@ -168,16 +166,13 @@ export function PredictionsPanel({
               <li key={p.id} className="mini-item">
                 <div>
                   <strong>
-                    Inn {p.inningsNumber} · Over {p.over + 1}
+                    Inn {p.innings ?? p.inningsNumber} · Over {p.over + 1}
                   </strong>
-                  <span className="muted-sm">
-                    {' '}
-                    Pick: {p.predictedRuns}r{p.predictedWicket ? ' + W' : ''}
-                  </span>
+                  <span className="muted-sm"> Pick: {p.bucket}</span>
                 </div>
                 {p.status === 'scored' ? (
                   <span className="score-pill">
-                    +{p.pointsAwarded} pts (Actual: {p.actualRuns}r/{p.actualWickets}w)
+                    +{p.pointsAwarded} pts (Actual: {p.actualRuns}r · {p.actualBucket})
                   </span>
                 ) : (
                   <span className="meta-chip">Pending</span>

@@ -362,3 +362,52 @@ class DemoMatchSimulator {
 }
 
 export const demoSimulator = new DemoMatchSimulator();
+
+/**
+ * Generates and persists one simulated delivery for any match (admin endpoint).
+ * For 'demo', delegates to demoSimulator.tick() so cycle resets stay synchronized.
+ */
+export const simulateMatchDelivery = async (matchId, rng = Math.random) => {
+  if (matchId === DEMO_MATCH_ID) {
+    return demoSimulator.tick(rng);
+  }
+
+  const match = await Match.findOne({ matchId });
+  if (!match) {
+    const err = new Error(`Match '${matchId}' not found.`);
+    err.statusCode = 404;
+    err.name = 'NotFoundError';
+    throw err;
+  }
+
+  if (match.status === 'completed') {
+    const err = new Error(`Match '${matchId}' is already completed.`);
+    err.statusCode = 409;
+    err.name = 'ConflictError';
+    throw err;
+  }
+
+  let innings = await Innings.findOne({
+    matchId,
+    inningsNumber: match.currentInningsNumber,
+  });
+
+  if (match.status === 'innings_break' && match.currentInningsNumber === 1 && innings) {
+    innings = {
+      battingTeam: innings.bowlingTeam,
+      bowlingTeam: innings.battingTeam,
+      wickets: 0,
+      legalBalls: 0,
+    };
+  }
+
+  if (!innings) {
+    const err = new Error(`Active innings not found for match '${matchId}'.`);
+    err.statusCode = 404;
+    err.name = 'NotFoundError';
+    throw err;
+  }
+
+  const deliveryInput = generateSimulatedDelivery(match, innings, rng);
+  return recordDelivery(matchId, deliveryInput);
+};

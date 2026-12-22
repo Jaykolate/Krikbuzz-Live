@@ -12,14 +12,14 @@ export function LeaderboardPanel({ leaderboard }) {
         </div>
       ) : (
         <div className="table-wrap">
-          <table className="lb-table">
+          <table className="lb-table" aria-label="Prediction leaderboard">
             <thead>
               <tr>
-                <th>#</th>
-                <th>Fan</th>
-                <th>Pts</th>
-                <th>Exact</th>
-                <th>Wkt</th>
+                <th scope="col">#</th>
+                <th scope="col">Fan</th>
+                <th scope="col">Pts</th>
+                <th scope="col">Exact</th>
+                <th scope="col">Close</th>
               </tr>
             </thead>
             <tbody>
@@ -29,7 +29,7 @@ export function LeaderboardPanel({ leaderboard }) {
                   <td className="fan-cell">{entry.userName}</td>
                   <td className="pts-cell">{entry.totalPoints}</td>
                   <td>{entry.exactHits}</td>
-                  <td>{entry.wicketHits}</td>
+                  <td>{entry.adjacentHits ?? 0}</td>
                 </tr>
               ))}
             </tbody>

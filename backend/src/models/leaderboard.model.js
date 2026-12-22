@@ -32,7 +32,7 @@ const leaderboardEntrySchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
-    wicketHits: {
+    adjacentHits: {
       type: Number,
       default: 0,
       min: 0,

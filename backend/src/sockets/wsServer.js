@@ -301,11 +301,24 @@ export const createWsServer = (httpServer) => {
     }
   };
 
+  const onInningsSummaryEvent = (event) => {
+    const subscribers = clientsByMatch.get(event.matchId);
+    if (!subscribers || subscribers.size === 0) return;
+
+    for (const client of subscribers) {
+      safeSend(client.ws, {
+        type: 'innings_summary',
+        ...event,
+      });
+    }
+  };
+
   matchEvents.on('ball', onBallEvent);
   matchEvents.on('cycle_reset', onCycleResetEvent);
   matchEvents.on('leaderboard_update', onLeaderboardUpdateEvent);
   matchEvents.on('chat_message', onChatMessageEvent);
   matchEvents.on('commentary_update', onCommentaryUpdateEvent);
+  matchEvents.on('innings_summary', onInningsSummaryEvent);
 
   wss.on('connection', (ws, req) => {
     let url;
@@ -316,7 +329,10 @@ export const createWsServer = (httpServer) => {
     }
 
     const matchId = (url.searchParams.get('matchId') || DEMO_MATCH_ID).trim() || DEMO_MATCH_ID;
-    const afterSeq = parseAfterSeq(url.searchParams.get('afterSeq'));
+    const rawSince = url.searchParams.has('since')
+      ? url.searchParams.get('since')
+      : url.searchParams.get('afterSeq');
+    const afterSeq = parseAfterSeq(rawSince);
 
     const client = {
       ws,
@@ -350,12 +366,14 @@ export const createWsServer = (httpServer) => {
       }
 
       if (msg?.type === 'replay') {
-        const reqAfterSeq = parseAfterSeq(msg.afterSeq);
+        const reqAfterSeq = parseAfterSeq(
+          msg.since !== undefined ? msg.since : msg.afterSeq
+        );
         if (reqAfterSeq === null) {
           safeSend(ws, {
             type: 'error',
-            code: 'INVALID_AFTER_SEQ',
-            message: 'afterSeq must be a non-negative integer.',
+            code: 'INVALID_SINCE',
+            message: 'since (or afterSeq) must be a non-negative integer.',
           });
           return;
         }
@@ -368,7 +386,9 @@ export const createWsServer = (httpServer) => {
           typeof msg.matchId === 'string' && msg.matchId.trim()
             ? msg.matchId.trim()
             : DEMO_MATCH_ID;
-        const nextAfterSeq = parseAfterSeq(msg.afterSeq);
+        const nextAfterSeq = parseAfterSeq(
+          msg.since !== undefined ? msg.since : msg.afterSeq
+        );
         await subscribeClient(client, nextMatchId, nextAfterSeq);
       }
     });
@@ -429,6 +449,7 @@ export const createWsServer = (httpServer) => {
       matchEvents.off('leaderboard_update', onLeaderboardUpdateEvent);
       matchEvents.off('chat_message', onChatMessageEvent);
       matchEvents.off('commentary_update', onCommentaryUpdateEvent);
+      matchEvents.off('innings_summary', onInningsSummaryEvent);
 
       for (const ws of wss.clients) {
         ws.close(1001, 'Server shutting down');

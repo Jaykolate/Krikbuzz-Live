@@ -140,22 +140,23 @@ Open `http://localhost:5173`.
 | ------ | -------------------------------------- | -------------------- | ----------------------------------------------------------------- |
 | GET    | `/api/matches`                         | Public               | List matches with innings summaries                               |
 | GET    | `/api/matches/:matchId`                | Public               | Full scoreboard, innings, and recent balls                        |
-| GET    | `/api/matches/:matchId/balls`          | Public               | Sequence-ordered balls (`?afterSeq=0&innings=1&limit=100`)        |
+| GET    | `/api/matches/:matchId/balls`          | Public               | Sequence-ordered balls (`?since=0` or `?afterSeq=0`, `&innings=1&limit=100`) |
 | POST   | `/api/matches`                         | Bearer JWT + `admin` | Create match + 1st innings                                        |
 | POST   | `/api/matches/:matchId/balls`          | Bearer JWT + `admin` | Record validated delivery (monotonic `seq`, legal/illegal rules)  |
-| POST   | `/api/matches/:matchId/predictions`    | Bearer JWT           | Predict next over (1 per fan per over, locked on ball 1 → `409`)  |
+| POST   | `/api/matches/:matchId/simulate`       | Bearer JWT + `admin` | Generate and persist one simulated delivery for `:matchId`        |
+| POST   | `/api/matches/:matchId/predictions`    | Bearer JWT           | Predict next over `{ innings, over, bucket }` (`0-5`, `6-10`, `11+`; 10/3/0 pts; locks on ball 1 → `409`) |
 | GET    | `/api/matches/:matchId/predictions/me` | Bearer JWT           | Current fan's predictions for active cycle                        |
 | GET    | `/api/matches/:matchId/predictions`    | Public               | Match predictions + next open over                                |
-| GET    | `/api/matches/:matchId/leaderboard`    | Public               | Ranked leaderboard (`totalPoints`, `exactHits`, `wicketHits`)     |
+| GET    | `/api/matches/:matchId/leaderboard`    | Public               | Ranked leaderboard (`totalPoints`, `exactHits`, `adjacentHits`)   |
 | GET    | `/api/matches/:matchId/chat`           | Public               | Recent approved fan chat messages                                 |
 | POST   | `/api/matches/:matchId/chat`           | Bearer JWT           | Post chat (`429` rate limit, `422` moderation block)              |
 | POST   | `/api/matches/:matchId/ask`            | Public               | Grounded match Q&A (refuses unsupported/speculative questions)    |
 
 ### WebSocket `/ws`
 
-- **Connect:** `ws://<host>/ws?matchId=demo` (or `&afterSeq=<lastSeenSeq>` to replay missed balls without duplicates).
-- **Server events:** `connected`, `snapshot`, `replay_start`, `ball` (`replayed: true|false`), `replay_end`, `commentary_update`, `leaderboard_update`, `chat_message`, `cycle_reset`, `pong`, `error`.
-- **Client messages:** `{ "type": "ping" }`, `{ "type": "replay", "afterSeq": 12 }`, `{ "type": "subscribe", "matchId": "demo", "afterSeq": 0 }`.
+- **Connect:** `ws://<host>/ws?matchId=demo` (or `&since=<lastSeenSeq>` / `&afterSeq=<lastSeenSeq>` to replay missed balls without duplicates).
+- **Server events:** `connected`, `snapshot`, `replay_start`, `ball` (`type: "ball"`, `seq`, `replayed: true|false`), `replay_end`, `commentary_update`, `innings_summary` (3 grounded highlights on innings completion), `leaderboard_update`, `chat_message`, `cycle_reset`, `pong`, `error`.
+- **Client messages:** `{ "type": "ping" }`, `{ "type": "replay", "since": 12 }`, `{ "type": "subscribe", "matchId": "demo", "since": 0 }`.
 
 ## Running Tests & Builds
 

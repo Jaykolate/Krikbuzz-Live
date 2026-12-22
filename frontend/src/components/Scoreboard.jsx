@@ -31,7 +31,7 @@ export function Scoreboard({ match, innings, balls }) {
           : 'SCHEDULED';
 
   return (
-    <section className="card scoreboard-card">
+    <section className="card scoreboard-card" aria-label="Live scoreboard" aria-live="polite">
       <div className="score-meta-row">
         <div className="meta-badges">
           <span className={`match-status status-${match.status}`}>{statusLabel}</span>

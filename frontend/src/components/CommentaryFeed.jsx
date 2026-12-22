@@ -32,7 +32,7 @@ export function CommentaryFeed({ balls }) {
           <p>Waiting for the next delivery from the live simulator...</p>
         </div>
       ) : (
-        <ul className="comm-list">
+        <ul className="comm-list" aria-live="polite" aria-label="Ball by ball commentary">
           {ordered.map((ball) => (
             <li key={ball.seq} className="comm-item">
               <div className="comm-left">

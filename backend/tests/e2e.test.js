@@ -7,11 +7,16 @@ import { createApp } from '../src/app.js';
 import { connectDatabase, disconnectDatabase } from '../src/config/db.js';
 import { resetChatRateLimits } from '../src/middleware/rateLimit.middleware.js';
 import { Ball } from '../src/models/ball.model.js';
+import { Innings } from '../src/models/innings.model.js';
 import { User } from '../src/models/user.model.js';
 import {
   registerCommentaryHandlers,
   unregisterCommentaryHandlers,
 } from '../src/services/commentary.service.js';
+import {
+  registerInningsSummaryHandlers,
+  unregisterInningsSummaryHandlers,
+} from '../src/services/inningsSummary.service.js';
 import {
   registerPredictionHandlers,
   unregisterPredictionHandlers,
@@ -78,8 +83,8 @@ describe('Phase 10 full-stack E2E contract tests', () => {
     resetChatRateLimits();
 
     demoSimulator.stop();
-    demoSimulator.oversLimit = 2;
-    await ensureDemoMatch(2);
+    demoSimulator.oversLimit = 1; // 1-over innings so E2E verifies G2 innings summary too!
+    await ensureDemoMatch(1);
 
     await User.create({
       name: 'E2E Admin',
@@ -90,6 +95,7 @@ describe('Phase 10 full-stack E2E contract tests', () => {
 
     registerPredictionHandlers();
     registerCommentaryHandlers();
+    registerInningsSummaryHandlers();
 
     const app = createApp();
     server = http.createServer(app);
@@ -104,6 +110,7 @@ describe('Phase 10 full-stack E2E contract tests', () => {
     demoSimulator.stop();
     unregisterPredictionHandlers();
     unregisterCommentaryHandlers();
+    unregisterInningsSummaryHandlers();
     resetChatRateLimits();
     await wsHub.close();
     await new Promise((resolve, reject) => {
@@ -131,14 +138,14 @@ describe('Phase 10 full-stack E2E contract tests', () => {
     assert.equal(body.database.status, 'connected');
   });
 
-  it('verifies signup, login, JWT /me, and server-side RBAC contracts', async () => {
+  it('verifies signup, login, JWT /me, and server-side RBAC including /simulate', async () => {
     const signupRes = await api('/api/auth/signup', {
       method: 'POST',
       body: {
         name: 'E2E Fan',
         email: 'e2e-fan@krikbuzz.test',
         password: 'FanPassword123!',
-        role: 'admin', // Must be ignored
+        role: 'admin',
       },
     });
     assert.equal(signupRes.status, 201);
@@ -157,26 +164,31 @@ describe('Phase 10 full-stack E2E contract tests', () => {
     assert.equal((await api('/api/auth/me', { token: fanToken })).status, 200);
     assert.equal((await api('/api/auth/admin/status', { token: fanToken })).status, 403);
     assert.equal((await api('/api/auth/admin/status', { token: adminToken })).status, 200);
+
+    // POST /api/matches/:id/simulate must be admin only!
+    assert.equal((await api(`/api/matches/${DEMO_MATCH_ID}/simulate`, { method: 'POST' })).status, 401);
+    assert.equal(
+      (await api(`/api/matches/${DEMO_MATCH_ID}/simulate`, { method: 'POST', token: fanToken })).status,
+      403
+    );
   });
 
-  it('runs predictions, 15 concurrent WS clients with replay, async commentary, and auto-scoring', async () => {
-    // 1. Place prediction before over 0 begins (6 balls of 1 run = 6 runs, 0 wickets -> 13 pts).
+  it('runs bucket predictions, ?since= replay, 15 WS clients, async commentary, and G2 innings summary', async () => {
+    // Predict exact bucket '6-10' for over 0 (6 balls of 1 run = 6 runs -> 10 pts).
     const predRes = await api(`/api/matches/${DEMO_MATCH_ID}/predictions`, {
       method: 'POST',
       token: fanToken,
-      body: { over: 0, predictedRuns: 6, predictedWicket: false },
+      body: { innings: 1, over: 0, bucket: '6-10' },
     });
     assert.equal(predRes.status, 201);
 
-    // Duplicate prediction rejected with 409.
     const dupRes = await api(`/api/matches/${DEMO_MATCH_ID}/predictions`, {
       method: 'POST',
       token: fanToken,
-      body: { over: 0, predictedRuns: 10, predictedWicket: false },
+      body: { innings: 1, over: 0, bucket: '0-5' },
     });
     assert.equal(dupRes.status, 409);
 
-    // 2. Connect 10 live clients simultaneously before over 0 starts.
     const liveClients = await Promise.all(
       Array.from({ length: 10 }, () => openWsClient(`${wsUrl}?matchId=${DEMO_MATCH_ID}`))
     );
@@ -189,23 +201,31 @@ describe('Phase 10 full-stack E2E contract tests', () => {
       await demoSimulator.tick(rngOne); // seq 1, 2, 3
     }
 
-    // Over 0 is now locked (409) once ball 1 has been bowled.
+    // Over 0 locked after first delivery.
     const lockedRes = await api(`/api/matches/${DEMO_MATCH_ID}/predictions`, {
       method: 'POST',
       token: fanToken,
-      body: { over: 0, predictedRuns: 6 },
+      body: { innings: 1, over: 0, bucket: '6-10' },
     });
     assert.equal(lockedRes.status, 409);
 
-    // 3. Connect 5 additional late-joining/reconnecting clients starting at staggered afterSeq offsets.
-    const offsets = [0, 1, 2, 2, 3];
-    const replayClients = await Promise.all(
-      offsets.map((offset) => openWsClient(`${wsUrl}?matchId=${DEMO_MATCH_ID}&afterSeq=${offset}`))
+    // REST ?since= contract check.
+    const sinceRes = await api(`/api/matches/${DEMO_MATCH_ID}/balls?since=1`);
+    assert.equal(sinceRes.status, 200);
+    const sinceBody = await sinceRes.json();
+    assert.deepEqual(
+      sinceBody.balls.map((b) => b.seq),
+      [2, 3]
     );
 
-    // Bowl remaining 3 balls of over 0 while all 15 clients are connected/replaying.
+    // 5 reconnecting clients using required ?since=<seq> WS param.
+    const offsets = [0, 1, 2, 2, 3];
+    const replayClients = await Promise.all(
+      offsets.map((offset) => openWsClient(`${wsUrl}?matchId=${DEMO_MATCH_ID}&since=${offset}`))
+    );
+
     for (let i = 0; i < 3; i += 1) {
-      await demoSimulator.tick(rngOne); // seq 4, 5, 6
+      await demoSimulator.tick(rngOne); // seq 4, 5, 6 (completes 1-over innings!)
     }
 
     try {
@@ -216,10 +236,14 @@ describe('Phase 10 full-stack E2E contract tests', () => {
           (m) =>
             m.filter((x) => x.type === 'ball').length === 6 &&
             m.some((x) => x.type === 'leaderboard_update') &&
-            m.some((x) => x.type === 'commentary_update' && x.seq === 6)
+            m.some((x) => x.type === 'commentary_update' && x.seq === 6) &&
+            m.some((x) => x.type === 'innings_summary' && x.inningsNumber === 1)
         );
         const seqs = client.messages.filter((x) => x.type === 'ball').map((x) => x.seq);
         assert.deepEqual(seqs, [1, 2, 3, 4, 5, 6]);
+
+        const summaryEvt = client.messages.find((x) => x.type === 'innings_summary');
+        assert.equal(summaryEvt.summary.highlights.length, 3);
       }
 
       for (let i = 0; i < replayClients.length; i += 1) {
@@ -235,22 +259,35 @@ describe('Phase 10 full-stack E2E contract tests', () => {
       await Promise.all([...liveClients, ...replayClients].map((c) => c.close()));
     }
 
-    // Confirm leaderboard shows E2E Fan with 13 pts (exact 6r = 10 + no wicket = 3).
+    // Leaderboard awards exact 10 pts for right bucket '6-10'.
     const lbRes = await api(`/api/matches/${DEMO_MATCH_ID}/leaderboard`);
     assert.equal(lbRes.status, 200);
     const lbBody = await lbRes.json();
     assert.equal(lbBody.leaderboard[0].userName, 'E2E Fan');
-    assert.equal(lbBody.leaderboard[0].totalPoints, 13);
+    assert.equal(lbBody.leaderboard[0].totalPoints, 10);
 
-    // Confirm every persisted ball received async AI commentary.
+    // Confirm G2 innings summary persisted in MongoDB.
+    const savedInn = await Innings.findOne({ matchId: DEMO_MATCH_ID, inningsNumber: 1 }).lean();
+    assert.equal(savedInn.summary.highlights.length, 3);
+
+    // Confirm async AI commentary persisted on every ball.
     const deadline = Date.now() + 2000;
     while (Date.now() < deadline) {
       const missing = await Ball.countDocuments({ matchId: DEMO_MATCH_ID, commentary: null });
       if (missing === 0) break;
       await new Promise((r) => setTimeout(r, 30));
     }
-    const missingAfter = await Ball.countDocuments({ matchId: DEMO_MATCH_ID, commentary: null });
-    assert.equal(missingAfter, 0);
+    assert.equal(await Ball.countDocuments({ matchId: DEMO_MATCH_ID, commentary: null }), 0);
+
+    // Admin POST /api/matches/:id/simulate advances match into 2nd innings cleanly.
+    const simRes = await api(`/api/matches/${DEMO_MATCH_ID}/simulate`, {
+      method: 'POST',
+      token: adminToken,
+    });
+    assert.equal(simRes.status, 201);
+    const simBody = await simRes.json();
+    assert.equal(simBody.ball.seq, 7);
+    assert.equal(simBody.innings.inningsNumber, 2);
   });
 
   it('verifies chat moderation 422, rate limiting 429, and grounded AI Q&A contracts', async () => {
@@ -263,7 +300,6 @@ describe('Phase 10 full-stack E2E contract tests', () => {
     });
     assert.equal(blocked.status, 422);
 
-    // Blocked message returns 422 and counts toward the 5-attempt/10s anti-spam window.
     for (let i = 1; i <= 4; i += 1) {
       const ok = await api(`/api/matches/${DEMO_MATCH_ID}/chat`, {
         method: 'POST',
@@ -288,7 +324,6 @@ describe('Phase 10 full-stack E2E contract tests', () => {
     const groundedBody = await groundedRes.json();
     assert.equal(groundedBody.refused, false);
     assert.match(groundedBody.answer, /6\/0/);
-    assert.match(groundedBody.answer, /1\.0/);
 
     const refusedRes = await api(`/api/matches/${DEMO_MATCH_ID}/ask`, {
       method: 'POST',

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 
+export const PREDICTION_BUCKETS = Object.freeze(['0-5', '6-10', '11+']);
 export const PREDICTION_STATUSES = Object.freeze(['pending', 'scored']);
 
 const predictionSchema = new mongoose.Schema(
@@ -37,15 +38,13 @@ const predictionSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
-    predictedRuns: {
-      type: Number,
-      required: [true, 'predictedRuns is required.'],
-      min: [0, 'predictedRuns cannot be negative.'],
-      max: [36, 'predictedRuns cannot exceed 36.'],
-    },
-    predictedWicket: {
-      type: Boolean,
-      default: false,
+    bucket: {
+      type: String,
+      required: [true, 'bucket is required (0-5, 6-10, or 11+).'],
+      enum: {
+        values: PREDICTION_BUCKETS,
+        message: 'bucket must be one of: 0-5, 6-10, 11+.',
+      },
     },
     status: {
       type: String,
@@ -54,6 +53,11 @@ const predictionSchema = new mongoose.Schema(
     },
     actualRuns: {
       type: Number,
+      default: null,
+    },
+    actualBucket: {
+      type: String,
+      enum: [...PREDICTION_BUCKETS, null],
       default: null,
     },
     actualWickets: {
@@ -86,6 +90,7 @@ predictionSchema.index({ matchId: 1, cycle: 1, inningsNumber: 1, over: 1, status
 predictionSchema.set('toJSON', {
   transform: (doc, ret) => {
     ret.id = ret._id.toString();
+    ret.innings = ret.inningsNumber;
     ret.userId = ret.userId?.toString();
     delete ret._id;
     delete ret.__v;

@@ -140,8 +140,8 @@ describe('Phase 5 WebSocket realtime system', () => {
     await demoSimulator.tick(rng); // seq 5
     await demoSimulator.tick(rng); // seq 6
 
-    // Reconnect from afterSeq=3.
-    const reconnected = await connectClient(`${wsUrl}?matchId=${DEMO_MATCH_ID}&afterSeq=3`);
+    // Reconnect using required ?since=<seq> contract parameter.
+    const reconnected = await connectClient(`${wsUrl}?matchId=${DEMO_MATCH_ID}&since=3`);
     try {
       await reconnected.waitFor((m) => m.some((x) => x.type === 'replay_end'));
 
@@ -234,5 +234,34 @@ describe('Phase 5 WebSocket realtime system', () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     assert.equal(wsHub.getStats().totalClients, 0);
+  });
+
+  it('fans out every ball to 50 simultaneous clients within 1 second (M3 eval target)', async () => {
+    const rng = () => 0.4;
+    const clients = await Promise.all(
+      Array.from({ length: 50 }, () => connectClient(`${wsUrl}?matchId=${DEMO_MATCH_ID}`))
+    );
+
+    try {
+      await Promise.all(clients.map((c) => c.waitFor((m) => m.some((x) => x.type === 'snapshot'))));
+      assert.equal(wsHub.getStats().totalClients, 50);
+
+      const start = Date.now();
+      const result = await demoSimulator.tick(rng); // seq 11
+      const targetSeq = result.ball.seq;
+
+      await Promise.all(
+        clients.map((c) => c.waitFor((m) => getBallSeqs(m).includes(targetSeq), 1000))
+      );
+      const fanoutMs = Date.now() - start;
+
+      assert.ok(fanoutMs < 1000, `Expected 50-client fan-out under 1000ms, took ${fanoutMs}ms`);
+      for (const client of clients) {
+        const received = getBallSeqs(client.messages);
+        assert.deepEqual(received, [targetSeq]);
+      }
+    } finally {
+      await Promise.all(clients.map((c) => c.close()));
+    }
   });
 });

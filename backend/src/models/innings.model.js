@@ -82,6 +82,12 @@ const inningsSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    summary: {
+      headline: { type: String, default: null },
+      highlights: { type: [String], default: [] },
+      provider: { type: String, default: null },
+      generatedAt: { type: Date, default: null },
+    },
   },
   {
     timestamps: true,

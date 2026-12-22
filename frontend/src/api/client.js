@@ -58,7 +58,7 @@ export function getWsUrl(matchId = 'demo', afterSeq = null) {
 
   const params = new URLSearchParams({ matchId });
   if (Number.isInteger(afterSeq) && afterSeq >= 0) {
-    params.set('afterSeq', String(afterSeq));
+    params.set('since', String(afterSeq));
   }
   return `${base}?${params.toString()}`;
 }
@@ -84,9 +84,9 @@ export const fetchCurrentUser = (token) => apiFetch('/api/auth/me', { token });
 export const fetchMatchScoreboard = (matchId = 'demo') =>
   apiFetch(`/api/matches/${encodeURIComponent(matchId)}`);
 
-export const fetchMatchBalls = (matchId = 'demo', { afterSeq = 0, limit = 100 } = {}) =>
+export const fetchMatchBalls = (matchId = 'demo', { since = 0, limit = 100 } = {}) =>
   apiFetch(
-    `/api/matches/${encodeURIComponent(matchId)}/balls?afterSeq=${afterSeq}&limit=${limit}`
+    `/api/matches/${encodeURIComponent(matchId)}/balls?since=${since}&limit=${limit}`
   );
 
 export const fetchMatchPredictions = (matchId = 'demo') =>

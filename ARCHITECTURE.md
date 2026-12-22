@@ -133,17 +133,17 @@ erDiagram
     number inningsNumber
     number over
     ObjectId userId FK
-    number predictedRuns
-    boolean predictedWicket
+    string bucket "0-5 | 6-10 | 11+"
+    string actualBucket
     string status "pending | scored"
-    number pointsAwarded
+    number pointsAwarded "10 | 3 | 0"
   }
   LEADERBOARD_ENTRY {
     string matchId FK
     ObjectId userId FK
     number totalPoints
     number exactHits
-    number wicketHits
+    number adjacentHits
   }
   CHAT_MESSAGE {
     string matchId FK
@@ -231,7 +231,7 @@ sequenceDiagram
 ### Over Predictions & Leaderboard
 - **Locking:** An over is locked (`409 Conflict`) as soon as at least **one** delivery (legal or illegal) exists for `(matchId, inningsNumber, over)`.
 - **Uniqueness:** Compound unique index prevents a second prediction for the same fan/over/cycle (`409 Conflict`).
-- **Scoring:** Runs accuracy (`0` diff = `10 pts`, `1` = `6`, `2` = `4`, `3–4` = `2`, else `0`) plus `+3 pts` wicket-call bonus (`predictedWicket === (actualWickets > 0)`).
+- **Scoring:** Runs bucket (`0-5`, `6-10`, `11+`): **10 pts** for the exact right bucket, **3 pts** for the adjacent bucket (`0-5` ↔ `6-10`, `6-10` ↔ `11+`), **0 pts** otherwise.
 - **Idempotency:** Each prediction transitions via atomic `findOneAndUpdate({ _id, status: 'pending' }, { $set: { status: 'scored', ... } })`, guaranteeing leaderboard points can never be double-counted.
 
 ### Fan Chat Security
@@ -288,4 +288,17 @@ Run with `npm --prefix backend test` (uses Node's built-in `node:test` runner an
 | `tests/ai.test.js` | Deferred-promise proof of non-blocking commentary, commentary persistence, grounded Q&A, refusal guardrails |
 | `tests/e2e.test.js` | Combined full-stack contract test across health, auth/RBAC, predictions, 15 concurrent WS clients, chat `422`/`429`, async commentary, and grounded Q&A |
 
-**Current verified totals:** `46/46` backend tests passing across `11` suites; frontend Vite production build succeeding cleanly.
+**Current verified totals:** `48/48` backend tests passing across `11` suites (including 50 simultaneous WebSocket clients receiving each ball in `< 1s`); frontend Vite production build succeeding cleanly.
+
+---
+
+## 9. Scaling Walkthrough Notes (100,000 Concurrent Fans)
+
+1. **How a reconnecting fan catches up without missing or duplicating a ball:**
+   The client tracks its highest seen integer `seq` and reconnects to `/ws?matchId=demo&since=<lastSeq>`. On the server, `client.replaying = true` buffers any live balls arriving during the MongoDB `seq > since` read into `client.pendingQueue`. After sending all replayed balls, the server flushes `pendingQueue` in ascending `seq` order while skipping any `seq <= client.lastSentSeq`.
+2. **How we stop the AI from inventing stats:**
+   `matchQa.service.js` computes exact facts directly from stored `Match`, `Innings`, and `Ball` records first. Speculative, career, external, off-topic, and unknown-player questions are rejected immediately by guardrails (`refused: true`). Optional LLM calls receive *only* the computed JSON fact packet at `temperature: 0` with explicit refusal instructions and fallback to the deterministic answer if the LLM tries to deviate.
+3. **What breaks first at 100,000 simultaneous fans (and how to fix it):**
+   - **Single-node WebSocket fan-out & memory/file descriptors:** A single Node process hits CPU saturation serializing/sending 100k frames per ball and OS socket memory limits. *Fix:* Horizontally scale WS gateway nodes behind a load balancer and connect them with **Redis Pub/Sub** (G1) or a dedicated edge fan-out tier; pre-serialize the JSON ball frame once per tick before broadcasting.
+   - **MongoDB thundering herd on reconnect storms:** After a brief network blip, 100k clients reconnecting simultaneously with `?since=<seq>` would slam MongoDB. *Fix:* Cache the recent ball ring-buffer (e.g. last 200 balls per match) and current scoreboard snapshot in **Redis**, serving 99%+ of replays from memory with jittered exponential client backoff.
+   - **Background prediction scoring & AI calls:** Scoring 100k predictions inline on one Node event loop blocks fan-out. *Fix:* Move scoring, commentary, innings summaries, and moderation overflow onto async worker queues, and run bulk MongoDB `bulkWrite()` operations.

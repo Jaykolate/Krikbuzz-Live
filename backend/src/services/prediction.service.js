@@ -2,7 +2,7 @@ import { Ball } from '../models/ball.model.js';
 import { Innings } from '../models/innings.model.js';
 import { LeaderboardEntry } from '../models/leaderboard.model.js';
 import { Match } from '../models/match.model.js';
-import { Prediction } from '../models/prediction.model.js';
+import { PREDICTION_BUCKETS, Prediction } from '../models/prediction.model.js';
 import { matchEvents } from './matchEvents.js';
 
 const createHttpError = (statusCode, name, message) => {
@@ -13,39 +13,43 @@ const createHttpError = (statusCode, name, message) => {
 };
 
 /**
- * Computes points earned for a single over prediction.
- * Runs accuracy: exact=10, off by 1=6, off by 2=4, off by 3..4=2, else=0.
- * Wicket bonus: +3 if predictedWicket matches whether any wicket fell in the over.
+ * Maps actual runs in an over into the required prediction buckets.
  */
-export const calculatePredictionPoints = ({
-  predictedRuns,
-  predictedWicket,
-  actualRuns,
-  actualWickets,
-}) => {
-  const diff = Math.abs(predictedRuns - actualRuns);
-  let runPoints = 0;
+export const getRunsBucket = (runs) => {
+  if (runs <= 5) return '0-5';
+  if (runs <= 10) return '6-10';
+  return '11+';
+};
 
-  if (diff === 0) runPoints = 10;
-  else if (diff === 1) runPoints = 6;
-  else if (diff === 2) runPoints = 4;
-  else if (diff <= 4) runPoints = 2;
+/**
+ * Required bucket scoring rule:
+ * - 10 points for the exact right bucket
+ * - 3 points for the adjacent ("next") bucket
+ * - 0 points otherwise
+ */
+export const calculateBucketPoints = ({ predictedBucket, actualRuns }) => {
+  const actualBucket = getRunsBucket(actualRuns);
+  const predIdx = PREDICTION_BUCKETS.indexOf(predictedBucket);
+  const actualIdx = PREDICTION_BUCKETS.indexOf(actualBucket);
 
-  const actualHadWicket = actualWickets > 0;
-  const wicketHit = Boolean(predictedWicket) === actualHadWicket;
-  const wicketPoints = wicketHit ? 3 : 0;
+  if (predIdx === -1 || actualIdx === -1) {
+    return { points: 0, actualBucket, exactHit: false, adjacentHit: false };
+  }
 
-  return {
-    points: runPoints + wicketPoints,
-    exactHit: diff === 0,
-    wicketHit,
-  };
+  const diff = Math.abs(predIdx - actualIdx);
+  if (diff === 0) {
+    return { points: 10, actualBucket, exactHit: true, adjacentHit: false };
+  }
+  if (diff === 1) {
+    return { points: 3, actualBucket, exactHit: false, adjacentHit: true };
+  }
+  return { points: 0, actualBucket, exactHit: false, adjacentHit: false };
 };
 
 export const getLeaderboard = async (matchId, limit = 50) => {
   const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
   const entries = await LeaderboardEntry.find({ matchId })
-    .sort({ totalPoints: -1, exactHits: -1, wicketHits: -1, lastUpdatedAt: 1 })
+    .sort({ totalPoints: -1, exactHits: -1, adjacentHits: -1, lastUpdatedAt: 1 })
     .limit(safeLimit)
     .lean();
 
@@ -58,7 +62,7 @@ export const getLeaderboard = async (matchId, limit = 50) => {
     totalPoints: entry.totalPoints,
     predictionsCount: entry.predictionsCount,
     exactHits: entry.exactHits,
-    wicketHits: entry.wicketHits,
+    adjacentHits: entry.adjacentHits ?? 0,
     lastUpdatedAt: entry.lastUpdatedAt,
   }));
 };
@@ -85,7 +89,6 @@ export const getOverLockState = async (match, inningsNumber, over) => {
 
   const innings = await Innings.findOne({ matchId: match.matchId, inningsNumber }).lean();
   if (!innings) {
-    // 2nd innings not yet started during innings_break is still open.
     return { locked: false, reason: null };
   }
 
@@ -115,25 +118,26 @@ export const getOverLockState = async (match, inningsNumber, over) => {
 export const submitPrediction = async ({
   matchId,
   user,
+  innings,
   inningsNumber,
   over,
-  predictedRuns,
-  predictedWicket = false,
+  bucket,
 }) => {
   const match = await Match.findOne({ matchId });
   if (!match) {
     throw createHttpError(404, 'NotFoundError', `Match '${matchId}' not found.`);
   }
 
+  const rawInnings = innings !== undefined ? innings : inningsNumber;
   const targetInnings =
-    inningsNumber !== undefined
-      ? Number(inningsNumber)
+    rawInnings !== undefined
+      ? Number(rawInnings)
       : match.status === 'innings_break' && match.currentInningsNumber === 1
         ? 2
         : match.currentInningsNumber;
 
   if (targetInnings !== 1 && targetInnings !== 2) {
-    throw createHttpError(400, 'ValidationError', 'inningsNumber must be 1 or 2.');
+    throw createHttpError(400, 'ValidationError', 'innings must be 1 or 2.');
   }
 
   const parsedOver = Number(over);
@@ -145,12 +149,12 @@ export const submitPrediction = async ({
     );
   }
 
-  const parsedRuns = Number(predictedRuns);
-  if (!Number.isInteger(parsedRuns) || parsedRuns < 0 || parsedRuns > 36) {
+  const normalizedBucket = typeof bucket === 'string' ? bucket.trim() : '';
+  if (!PREDICTION_BUCKETS.includes(normalizedBucket)) {
     throw createHttpError(
       400,
       'ValidationError',
-      'predictedRuns must be an integer between 0 and 36.'
+      `bucket must be one of: ${PREDICTION_BUCKETS.join(', ')}.`
     );
   }
 
@@ -183,8 +187,7 @@ export const submitPrediction = async ({
     over: parsedOver,
     userId: user._id,
     userName: user.name,
-    predictedRuns: parsedRuns,
-    predictedWicket: Boolean(predictedWicket),
+    bucket: normalizedBucket,
   });
 
   return prediction.toJSON();
@@ -206,6 +209,7 @@ export const getUserPredictions = async (matchId, userId) => {
 
   return predictions.map(({ _id, __v, userId: uid, ...rest }) => ({
     id: _id.toString(),
+    innings: rest.inningsNumber,
     userId: uid.toString(),
     ...rest,
   }));
@@ -257,10 +261,12 @@ export const getMatchPredictions = async (matchId, { inningsNumber = null, over 
   return {
     matchId,
     cycle,
+    buckets: PREDICTION_BUCKETS,
     openInningsNumber,
     openOver,
     predictions: predictions.map(({ _id, __v, userId: uid, ...rest }) => ({
       id: _id.toString(),
+      innings: rest.inningsNumber,
       userId: uid.toString(),
       ...rest,
     })),
@@ -291,11 +297,9 @@ export const scoreOverPredictions = async ({ matchId, cycle, inningsNumber, over
   let scoredCount = 0;
 
   for (const pred of pending) {
-    const { points, exactHit, wicketHit } = calculatePredictionPoints({
-      predictedRuns: pred.predictedRuns,
-      predictedWicket: pred.predictedWicket,
+    const { points, actualBucket, exactHit, adjacentHit } = calculateBucketPoints({
+      predictedBucket: pred.bucket,
       actualRuns,
-      actualWickets,
     });
 
     // Atomic state flip guarantees a prediction is never scored or credited twice.
@@ -305,6 +309,7 @@ export const scoreOverPredictions = async ({ matchId, cycle, inningsNumber, over
         $set: {
           status: 'scored',
           actualRuns,
+          actualBucket,
           actualWickets,
           pointsAwarded: points,
           scoredAt: now,
@@ -324,7 +329,7 @@ export const scoreOverPredictions = async ({ matchId, cycle, inningsNumber, over
           totalPoints: points,
           predictionsCount: 1,
           exactHits: exactHit ? 1 : 0,
-          wicketHits: wicketHit ? 1 : 0,
+          adjacentHits: adjacentHit ? 1 : 0,
         },
       },
       { upsert: true, new: true }
@@ -345,6 +350,7 @@ export const scoreOverPredictions = async ({ matchId, cycle, inningsNumber, over
     inningsNumber,
     over,
     actualRuns,
+    actualBucket: getRunsBucket(actualRuns),
     actualWickets,
     scoredCount,
     leaderboard,

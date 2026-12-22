@@ -5,6 +5,7 @@ import {
   listMatches,
   recordDelivery,
 } from '../services/match.service.js';
+import { simulateMatchDelivery } from '../services/simulator.service.js';
 
 export const handleListMatches = async (req, res, next) => {
   try {
@@ -35,7 +36,8 @@ export const handleGetMatch = async (req, res, next) => {
 
 export const handleGetMatchBalls = async (req, res, next) => {
   try {
-    const afterSeq = req.query.afterSeq !== undefined ? Number(req.query.afterSeq) : 0;
+    const rawSince = req.query.since !== undefined ? req.query.since : req.query.afterSeq;
+    const afterSeq = rawSince !== undefined ? Number(rawSince) : 0;
     const inningsNumber = req.query.innings !== undefined ? Number(req.query.innings) : null;
     const limit = req.query.limit !== undefined ? Number(req.query.limit) : 100;
 
@@ -54,6 +56,21 @@ export const handleGetMatchBalls = async (req, res, next) => {
 export const handleRecordBall = async (req, res, next) => {
   try {
     const result = await recordDelivery(req.params.matchId, req.body);
+    return res.status(201).json(result);
+  } catch (err) {
+    return next(err);
+  }
+};
+
+export const handleSimulateMatchBall = async (req, res, next) => {
+  try {
+    const result = await simulateMatchDelivery(req.params.matchId);
+    if (!result) {
+      return res.status(409).json({
+        error: 'ConflictError',
+        message: 'A simulated delivery is already in progress.',
+      });
+    }
     return res.status(201).json(result);
   } catch (err) {
     return next(err);

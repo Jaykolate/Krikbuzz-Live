@@ -10,10 +10,10 @@ export const handleSubmitPrediction = async (req, res, next) => {
     const prediction = await submitPrediction({
       matchId: req.params.matchId,
       user: req.user,
+      innings: req.body?.innings,
       inningsNumber: req.body?.inningsNumber,
       over: req.body?.over,
-      predictedRuns: req.body?.predictedRuns,
-      predictedWicket: req.body?.predictedWicket,
+      bucket: req.body?.bucket,
     });
     return res.status(201).json({ prediction });
   } catch (err) {

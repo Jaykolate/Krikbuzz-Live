@@ -10,6 +10,7 @@ import {
   handleGetMatchBalls,
   handleListMatches,
   handleRecordBall,
+  handleSimulateMatchBall,
 } from '../controllers/match.controller.js';
 import {
   handleGetLeaderboard,
@@ -28,6 +29,7 @@ router.get('/:matchId/balls', handleGetMatchBalls);
 
 router.post('/', authenticate, authorize('admin'), handleCreateMatch);
 router.post('/:matchId/balls', authenticate, authorize('admin'), handleRecordBall);
+router.post('/:matchId/simulate', authenticate, authorize('admin'), handleSimulateMatchBall);
 
 // Predictions & Leaderboard (Phase 6)
 router.get('/:matchId/predictions', handleGetMatchPredictions);

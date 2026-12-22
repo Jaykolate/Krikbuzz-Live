@@ -28,6 +28,7 @@ export function useMatchLive(matchId = 'demo') {
   const [leaderboard, setLeaderboard] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
   const [openPrediction, setOpenPrediction] = useState({ openInningsNumber: 1, openOver: null });
+  const [inningsSummaries, setInningsSummaries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [connectionState, setConnectionState] = useState('connecting');
@@ -51,7 +52,20 @@ export function useMatchLive(matchId = 'demo') {
       }
 
       setMatch(scoreRes.data.match);
-      setInnings(scoreRes.data.innings || []);
+      const loadedInnings = scoreRes.data.innings || [];
+      setInnings(loadedInnings);
+      setInningsSummaries(
+        loadedInnings
+          .filter((i) => i.summary?.highlights?.length > 0)
+          .map((i) => ({
+            inningsNumber: i.inningsNumber,
+            battingTeam: i.battingTeam,
+            runs: i.runs,
+            wickets: i.wickets,
+            overs: i.overs,
+            summary: i.summary,
+          }))
+      );
       setBalls(scoreRes.data.recentBalls || []);
       if (typeof scoreRes.data.match?.lastSeq === 'number') {
         lastSeqRef.current = scoreRes.data.match.lastSeq;
@@ -179,9 +193,29 @@ export function useMatchLive(matchId = 'demo') {
             }
             break;
           }
+          case 'innings_summary': {
+            if (msg.summary?.highlights?.length > 0) {
+              setInningsSummaries((prev) => {
+                const filtered = prev.filter((s) => s.inningsNumber !== msg.inningsNumber);
+                return [
+                  ...filtered,
+                  {
+                    inningsNumber: msg.inningsNumber,
+                    battingTeam: msg.battingTeam,
+                    runs: msg.runs,
+                    wickets: msg.wickets,
+                    overs: msg.overs,
+                    summary: msg.summary,
+                  },
+                ].sort((a, b) => a.inningsNumber - b.inningsNumber);
+              });
+            }
+            break;
+          }
           case 'cycle_reset': {
             if (msg.match) setMatch(msg.match);
             setInnings(msg.innings ? [msg.innings] : []);
+            setInningsSummaries([]);
             setBalls([]);
             refreshPredictionsMeta();
             break;
@@ -230,6 +264,7 @@ export function useMatchLive(matchId = 'demo') {
     leaderboard,
     chatMessages,
     openPrediction,
+    inningsSummaries,
     loading,
     error,
     connectionState,
