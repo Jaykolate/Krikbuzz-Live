@@ -209,5 +209,5 @@ npm test
 - [x] **Phase 6 – Predictions and Leaderboard**
 - [x] **Phase 7 – Fan Chat**
 - [x] **Phase 8 – AI Integration**
-- [ ] Phase 9 – Frontend
+- [x] **Phase 9 – Frontend**
 - [ ] Phase 10 – Testing and Deployment
