@@ -302,3 +302,16 @@ Run with `npm --prefix backend test` (uses Node's built-in `node:test` runner an
    - **Single-node WebSocket fan-out & memory/file descriptors:** A single Node process hits CPU saturation serializing/sending 100k frames per ball and OS socket memory limits. *Fix:* Horizontally scale WS gateway nodes behind a load balancer and connect them with **Redis Pub/Sub** (G1) or a dedicated edge fan-out tier; pre-serialize the JSON ball frame once per tick before broadcasting.
    - **MongoDB thundering herd on reconnect storms:** After a brief network blip, 100k clients reconnecting simultaneously with `?since=<seq>` would slam MongoDB. *Fix:* Cache the recent ball ring-buffer (e.g. last 200 balls per match) and current scoreboard snapshot in **Redis**, serving 99%+ of replays from memory with jittered exponential client backoff.
    - **Background prediction scoring & AI calls:** Scoring 100k predictions inline on one Node event loop blocks fan-out. *Fix:* Move scoring, commentary, innings summaries, and moderation overflow onto async worker queues, and run bulk MongoDB `bulkWrite()` operations.
+
+---
+
+## 10. Key Engineering Trade-offs
+
+| Decision | Benefit | Trade-off |
+| --- | --- | --- |
+| **Recalculate innings totals from stored `Ball` docs** | Guarantees 100% scorecard accuracy across legal/illegal deliveries with zero drift | Slightly more DB read cost per delivery (acceptable for T20/5-over demo; can cache snapshot in Redis at scale) |
+| **Preserve `Match.lastSeq` across `demo` cycle resets** | Reconnecting WebSocket clients never stall or receive duplicate/backward `seq` numbers | `seq` grows past `60` across cycles rather than resetting to `1` |
+| **Rate-limit chat (`429`) before AI moderation (`422`)** | Protects downstream LLM moderation APIs from abuse floods | Blocked `422` attempts consume a slot in the user's 5-attempt/10s window |
+| **Deterministic local AI fallbacks** | Zero-downtime demos and deterministic tests without requiring paid API keys | Less expressive prose when no Gemini/OpenAI key is configured |
+| **In-memory rate-limit buckets & `EventEmitter` bus** | Simple, zero-dependency single-node deployment with sub-millisecond fan-out | Single-instance only; horizontal scaling requires Redis for shared rate limits and WS pub/sub (G1) |
+| **Frontend on Vercel + Backend on Render (persistent Node)** | Fast global CDN for React + true persistent `/ws` & infinite `demo` simulator | Two separate hosts to configure instead of a single Vercel serverless project |

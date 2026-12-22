@@ -189,6 +189,42 @@ npm run build
 - **Full realtime mode (recommended):** Deploy `backend/` on a persistent Node 20+ host with start command `npm start` and env vars `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET`, `CLIENT_ORIGIN=https://<your-vercel-app>.vercel.app`, `SIMULATOR_ENABLED=true`, and optional `GEMINI_API_KEY` / `OPENAI_API_KEY`.
 - **Serverless REST-only mode on Vercel:** Import the same repo as a second Vercel project with **Root Directory** set to `backend` and set the same env vars (`SIMULATOR_ENABLED=false`).
 
+## Feature Status
+
+| ID | Feature | Status |
+| --- | --- | --- |
+| M1 | Auth & roles (`fan`, `admin` enforced server-side) | Complete |
+| M2 | Sequenced live feed & accurate scoreboard (runs, wickets, legal overs, RR) | Complete |
+| M3 | WebSocket `/ws` fan-out (`50 clients < 1s`) & `?since=<seq>` replay | Complete |
+| M4 | Locked over-bucket predictions (`0-5`, `6-10`, `11+`; `10`/`3`/`0` pts) & leaderboard | Complete |
+| M5 | Realtime fan chat, rate limit (`5/10s` → `429`), AI moderation (`422`) | Complete |
+| M6 | Non-blocking AI commentary & grounded **Ask the Match** with guardrails | Complete |
+| M7 | Responsive mobile UI, loading/empty/error states, ARIA & keyboard basics | Complete |
+| G2 | AI innings summary with 3 highlights on innings completion | Complete |
+| G1 | Redis pub/sub multi-instance WebSocket scaling | Planned (documented in `ARCHITECTURE.md`) |
+| Bonus | Push notifications, PWA offline scorecard, voice Q&A | Not implemented |
+
+## Test Logins & Admin Seeding
+
+- **Fan account (self-service):** Use the **Sign Up** tab in the UI or `POST /api/auth/signup` with any email, name, and 8+ character password (public signup always creates a `fan`).
+- **Admin account (local/evaluator setup):** Configure `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in your environment and run:
+
+```bash
+cd backend
+npm run seed:admin
+```
+
+*(No real credentials or secrets are hardcoded in the repository.)*
+
+## AI Usage Log
+
+- **Development assistance:** Built incrementally with an AI coding assistant across 10 reviewed, tested, and verified milestones (auth, cricket scoring engine, simulator, WebSocket replay hub, predictions, chat moderation/rate limiting, commentary, grounded Q&A, React UI, E2E/50-client tests, and docs). All code contracts and edge cases were validated by automated test suites (`48/48` passing) and production builds.
+- **Runtime AI features:** Optional Gemini (`GEMINI_API_KEY`) or OpenAI (`OPENAI_API_KEY`) integration with deterministic local fallbacks for:
+  1. **Chat moderation** (`moderation.service.js`) — strict rules run first, optional LLM check second, returns HTTP `422`.
+  2. **Ball-by-ball commentary** (`commentary.service.js`) — async via `setImmediate`, fact-packet only, never blocks the live feed.
+  3. **Grounded Match Q&A** (`matchQa.service.js`) — pre-computed DB stats only, `temperature: 0`, explicit refusal for unsupported/speculative queries.
+  4. **Innings summary** (`inningsSummary.service.js`) — 3 grounded highlights when an innings completes.
+
 ## Development Roadmap
 
 - [x] **Phase 1 – Project Setup**
