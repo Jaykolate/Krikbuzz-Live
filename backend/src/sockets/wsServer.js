@@ -276,9 +276,23 @@ export const createWsServer = (httpServer) => {
     }
   };
 
+  const onChatMessageEvent = (event) => {
+    const subscribers = clientsByMatch.get(event.matchId);
+    if (!subscribers || subscribers.size === 0) return;
+
+    for (const client of subscribers) {
+      safeSend(client.ws, {
+        type: 'chat_message',
+        matchId: event.matchId,
+        message: event.message,
+      });
+    }
+  };
+
   matchEvents.on('ball', onBallEvent);
   matchEvents.on('cycle_reset', onCycleResetEvent);
   matchEvents.on('leaderboard_update', onLeaderboardUpdateEvent);
+  matchEvents.on('chat_message', onChatMessageEvent);
 
   wss.on('connection', (ws, req) => {
     let url;
@@ -400,6 +414,7 @@ export const createWsServer = (httpServer) => {
       matchEvents.off('ball', onBallEvent);
       matchEvents.off('cycle_reset', onCycleResetEvent);
       matchEvents.off('leaderboard_update', onLeaderboardUpdateEvent);
+      matchEvents.off('chat_message', onChatMessageEvent);
 
       for (const ws of wss.clients) {
         ws.close(1001, 'Server shutting down');

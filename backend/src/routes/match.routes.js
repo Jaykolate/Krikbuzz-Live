@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import {
+  handleGetChatMessages,
+  handlePostChatMessage,
+} from '../controllers/chat.controller.js';
+import {
   handleCreateMatch,
   handleGetMatch,
   handleGetMatchBalls,
@@ -13,6 +17,7 @@ import {
   handleSubmitPrediction,
 } from '../controllers/prediction.controller.js';
 import { authenticate, authorize } from '../middleware/auth.middleware.js';
+import { chatRateLimiter } from '../middleware/rateLimit.middleware.js';
 
 const router = Router();
 
@@ -28,5 +33,9 @@ router.get('/:matchId/predictions', handleGetMatchPredictions);
 router.get('/:matchId/predictions/me', authenticate, handleGetMyPredictions);
 router.post('/:matchId/predictions', authenticate, handleSubmitPrediction);
 router.get('/:matchId/leaderboard', handleGetLeaderboard);
+
+// Fan Chat (Phase 7)
+router.get('/:matchId/chat', handleGetChatMessages);
+router.post('/:matchId/chat', authenticate, chatRateLimiter, handlePostChatMessage);
 
 export default router;

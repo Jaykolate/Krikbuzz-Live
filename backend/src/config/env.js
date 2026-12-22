@@ -37,4 +37,10 @@ export const env = {
   simulatorEnabled: parseBoolean(process.env.SIMULATOR_ENABLED, true),
   simulatorIntervalMs: Math.min(Math.max(Number(process.env.SIMULATOR_INTERVAL_MS) || 2500, 100), 3000),
   demoOversLimit: Math.min(Math.max(Number(process.env.DEMO_OVERS_LIMIT) || 5, 1), 20),
+  chatRateLimitMax: Math.max(Number(process.env.CHAT_RATE_LIMIT_MAX) || 5, 1),
+  chatRateLimitWindowMs: Math.max(Number(process.env.CHAT_RATE_LIMIT_WINDOW_MS) || 10000, 1000),
+  aiProvider: (process.env.AI_PROVIDER || 'auto').trim().toLowerCase(),
+  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+  openaiApiKey: (process.env.OPENAI_API_KEY || '').trim(),
+  aiModel: (process.env.AI_MODEL || '').trim(),
 };
