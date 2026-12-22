@@ -3,9 +3,12 @@ import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
 import { demoSimulator } from './services/simulator.service.js';
+import { createWsServer } from './sockets/wsServer.js';
 
 const app = createApp();
 const server = http.createServer(app);
+const wsHub = createWsServer(server);
+app.locals.wsHub = wsHub;
 
 const startServer = async () => {
   let dbReady = false;
@@ -20,7 +23,7 @@ const startServer = async () => {
 
   server.listen(env.port, () => {
     console.log(
-      `[server] Krikbuzz Live backend listening on http://localhost:${env.port} (${env.nodeEnv})`
+      `[server] Krikbuzz Live backend listening on http://localhost:${env.port} (${env.nodeEnv}) | WebSocket /ws ready`
     );
   });
 
@@ -36,6 +39,7 @@ const startServer = async () => {
 const shutdown = async (signal) => {
   console.log(`\n[server] Received ${signal}. Shutting down gracefully...`);
   demoSimulator.stop();
+  await wsHub.close();
   server.close(async () => {
     await disconnectDatabase();
     process.exit(0);

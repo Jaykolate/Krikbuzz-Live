@@ -4,6 +4,7 @@ import { Ball } from '../models/ball.model.js';
 import { Innings } from '../models/innings.model.js';
 import { Match } from '../models/match.model.js';
 import { createMatch, recordDelivery } from './match.service.js';
+import { matchEvents } from './matchEvents.js';
 import { formatInningsSummary } from './scoring.service.js';
 
 export const DEMO_MATCH_ID = 'demo';
@@ -214,6 +215,7 @@ export const resetDemoMatchCycle = async (match) => {
   };
 
   simulatorEvents.emit('cycle_reset', payload);
+  matchEvents.emit('cycle_reset', payload);
   return payload;
 };
 

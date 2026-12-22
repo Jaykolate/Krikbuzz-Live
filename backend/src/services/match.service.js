@@ -1,6 +1,7 @@
 import { Ball } from '../models/ball.model.js';
 import { Innings } from '../models/innings.model.js';
 import { MATCH_FORMATS, Match, TOSS_DECISIONS } from '../models/match.model.js';
+import { matchEvents } from './matchEvents.js';
 import {
   calculateInningsScore,
   computeOverAndBall,
@@ -272,11 +273,19 @@ export const recordDelivery = async (matchId, rawDelivery) => {
     await updatedMatch.save();
   }
 
-  return {
+  const result = {
     ball: ball.toJSON(),
     innings: formatInningsSummary(innings, updatedMatch.oversLimit),
     match: updatedMatch.toJSON(),
   };
+
+  matchEvents.emit('ball', {
+    matchId,
+    cycle: result.match.cycle || 1,
+    ...result,
+  });
+
+  return result;
 };
 
 export const listMatches = async () => {

@@ -139,6 +139,14 @@ The backend automatically starts an always-live demo match with ID `demo` when M
 | POST   | `/api/simulator/stop`   | Bearer JWT + `admin` | Stops the `demo` match simulator                 |
 | POST   | `/api/simulator/tick`   | Bearer JWT + `admin` | Generates and persists one simulated delivery    |
 
+### WebSocket Realtime Feed (Phase 5)
+
+Connect to `ws://localhost:5000/ws?matchId=demo` (or via Vite dev proxy `ws://localhost:5173/ws`).
+
+- **Fresh connection:** Sends `connected` followed by a `snapshot` (match, innings, recent balls), then streams every new delivery live with strictly monotonic `seq`.
+- **Reconnect / Replay:** Connect with `?matchId=demo&afterSeq=<lastSeenSeq>` (or send `{ "type": "replay", "afterSeq": <n> }`). The server sends `replay_start`, all missed balls (`replayed: true`), and `replay_end`, while buffering concurrent live deliveries and deduplicating by `seq` so clients never miss or duplicate a ball.
+- **Client messages:** `ping` → `pong`, `replay` (`{ type: "replay", afterSeq }`), `subscribe` (`{ type: "subscribe", matchId, afterSeq }`).
+
 #### Seeding an Admin User
 
 Public signup always creates `fan` accounts. To bootstrap an `admin` account locally, configure `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` and run:
@@ -161,7 +169,7 @@ npm test
 - [x] **Phase 2 – Authentication**
 - [x] **Phase 3 – Cricket Data Model**
 - [x] **Phase 4 – Live Match Simulator**
-- [ ] Phase 5 – WebSocket Realtime System
+- [x] **Phase 5 – WebSocket Realtime System**
 - [ ] Phase 6 – Predictions and Leaderboard
 - [ ] Phase 7 – Fan Chat
 - [ ] Phase 8 – AI Integration
