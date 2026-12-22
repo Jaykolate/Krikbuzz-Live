@@ -2,6 +2,8 @@
 
 **A Live Cricket Match Centre with AI**, built incrementally across 10 milestones with the MERN stack (**React**, **Node.js**, **Express**, **MongoDB**), WebSockets, and AI integration.
 
+For detailed system design, ER diagrams, WebSocket replay sequence diagrams, and security/deployment details, see [ARCHITECTURE.md](./ARCHITECTURE.md).
+
 ## System Architecture
 
 ```mermaid
