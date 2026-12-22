@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { handleAskMatch } from '../controllers/ai.controller.js';
 import {
   handleGetChatMessages,
   handlePostChatMessage,
@@ -37,5 +38,8 @@ router.get('/:matchId/leaderboard', handleGetLeaderboard);
 // Fan Chat (Phase 7)
 router.get('/:matchId/chat', handleGetChatMessages);
 router.post('/:matchId/chat', authenticate, chatRateLimiter, handlePostChatMessage);
+
+// AI Ask the Match (Phase 8)
+router.post('/:matchId/ask', handleAskMatch);
 
 export default router;

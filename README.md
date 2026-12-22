@@ -162,6 +162,27 @@ Connect to `ws://localhost:5000/ws?matchId=demo` (or via Vite dev proxy `ws://lo
 - **Points:** Exact runs = `10`, off by 1 = `6`, off by 2 = `4`, off by 3–4 = `2`, else `0`; plus `+3` bonus when `predictedWicket` matches whether any wicket fell in the over.
 - Completed overs auto-score idempotently via `matchEvents` and broadcast `leaderboard_update` over `/ws`.
 
+### Fan Chat & Moderation (Phase 7)
+
+| Method | Path                        | Auth / Role | Description                                                               |
+| ------ | --------------------------- | ----------- | ------------------------------------------------------------------------- |
+| GET    | `/api/matches/:matchId/chat` | Public      | Fetch recent approved chat messages for the match                         |
+| POST   | `/api/matches/:matchId/chat` | Bearer JWT  | Post a message (sliding-window rate limit `429`, moderation blocked `422`) |
+
+- Approved messages are persisted in MongoDB and broadcast immediately as `chat_message` over `/ws`.
+- Rate limiting defaults to `5` messages per `10s` per user per match (`CHAT_RATE_LIMIT_MAX`, `CHAT_RATE_LIMIT_WINDOW_MS`) and returns `429 Too Many Requests` with `Retry-After`.
+- Moderation combines deterministic abuse/spam/threat rules with optional Gemini/OpenAI review (`GEMINI_API_KEY` or `OPENAI_API_KEY`) and returns **HTTP `422 Unprocessable Entity`** without persisting or broadcasting blocked messages.
+
+### AI Commentary & Grounded Match Q&A (Phase 8)
+
+| Method | Path                       | Auth / Role | Description                                                        |
+| ------ | -------------------------- | ----------- | ------------------------------------------------------------------ |
+| POST   | `/api/matches/:matchId/ask` | Public      | Grounded match Q&A (`{ question }`) backed strictly by stored data |
+
+- **Non-blocking AI commentary:** Every recorded ball triggers async commentary generation via `matchEvents` (`setImmediate`). The live `ball` event broadcasts immediately without waiting; once ready, `Ball.commentary` is saved and `commentary_update` is broadcast over `/ws`.
+- **Grounded Q&A:** Answers score, overs, run rate, extras, boundaries, target/RRR, top batter, top bowler, player stats, last ball, venue, toss, and result strictly from stored `Match`, `Innings`, and `Ball` records. Unsupported, speculative, off-topic, career, or unknown-player questions return `{ grounded: true, refused: true }` with zero invented statistics.
+- Works out of the box with deterministic local fallbacks when no external AI API key is configured.
+
 #### Seeding an Admin User
 
 Public signup always creates `fan` accounts. To bootstrap an `admin` account locally, configure `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` and run:
@@ -186,7 +207,7 @@ npm test
 - [x] **Phase 4 – Live Match Simulator**
 - [x] **Phase 5 – WebSocket Realtime System**
 - [x] **Phase 6 – Predictions and Leaderboard**
-- [ ] Phase 7 – Fan Chat
-- [ ] Phase 8 – AI Integration
+- [x] **Phase 7 – Fan Chat**
+- [x] **Phase 8 – AI Integration**
 - [ ] Phase 9 – Frontend
 - [ ] Phase 10 – Testing and Deployment

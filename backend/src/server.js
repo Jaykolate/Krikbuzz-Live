@@ -4,6 +4,10 @@ import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
 import { demoSimulator } from './services/simulator.service.js';
 import {
+  registerCommentaryHandlers,
+  unregisterCommentaryHandlers,
+} from './services/commentary.service.js';
+import {
   registerPredictionHandlers,
   unregisterPredictionHandlers,
 } from './services/prediction.service.js';
@@ -13,6 +17,7 @@ const app = createApp();
 const server = http.createServer(app);
 const wsHub = createWsServer(server);
 registerPredictionHandlers();
+registerCommentaryHandlers();
 app.locals.wsHub = wsHub;
 
 const startServer = async () => {
@@ -45,6 +50,7 @@ const shutdown = async (signal) => {
   console.log(`\n[server] Received ${signal}. Shutting down gracefully...`);
   demoSimulator.stop();
   unregisterPredictionHandlers();
+  unregisterCommentaryHandlers();
   await wsHub.close();
   server.close(async () => {
     await disconnectDatabase();
