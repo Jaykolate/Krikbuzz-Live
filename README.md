@@ -147,6 +147,21 @@ Connect to `ws://localhost:5000/ws?matchId=demo` (or via Vite dev proxy `ws://lo
 - **Reconnect / Replay:** Connect with `?matchId=demo&afterSeq=<lastSeenSeq>` (or send `{ "type": "replay", "afterSeq": <n> }`). The server sends `replay_start`, all missed balls (`replayed: true`), and `replay_end`, while buffering concurrent live deliveries and deduplicating by `seq` so clients never miss or duplicate a ball.
 - **Client messages:** `ping` → `pong`, `replay` (`{ type: "replay", afterSeq }`), `subscribe` (`{ type: "subscribe", matchId, afterSeq }`).
 
+### Predictions & Leaderboard (Phase 6)
+
+| Method | Path                                    | Auth / Role | Description                                                   |
+| ------ | --------------------------------------- | ----------- | ------------------------------------------------------------- |
+| POST   | `/api/matches/:matchId/predictions`     | Bearer JWT  | Submit one prediction per over (`over`, `predictedRuns`, `predictedWicket`) |
+| GET    | `/api/matches/:matchId/predictions/me`  | Bearer JWT  | List the signed-in fan's predictions for the current cycle    |
+| GET    | `/api/matches/:matchId/predictions`     | Public      | List match predictions and the next open over                 |
+| GET    | `/api/matches/:matchId/leaderboard`     | Public      | Ranked leaderboard sorted by points, exact hits, wicket hits  |
+
+**Locking & Scoring Rules:**
+- Strictly **one prediction per fan per over** (enforced via unique DB index; duplicates return `409 Conflict`).
+- Predictions for an over **lock immediately** as soon as the first delivery (legal or illegal) is recorded for that over (`409 Conflict`).
+- **Points:** Exact runs = `10`, off by 1 = `6`, off by 2 = `4`, off by 3–4 = `2`, else `0`; plus `+3` bonus when `predictedWicket` matches whether any wicket fell in the over.
+- Completed overs auto-score idempotently via `matchEvents` and broadcast `leaderboard_update` over `/ws`.
+
 #### Seeding an Admin User
 
 Public signup always creates `fan` accounts. To bootstrap an `admin` account locally, configure `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` and run:
@@ -170,7 +185,7 @@ npm test
 - [x] **Phase 3 – Cricket Data Model**
 - [x] **Phase 4 – Live Match Simulator**
 - [x] **Phase 5 – WebSocket Realtime System**
-- [ ] Phase 6 – Predictions and Leaderboard
+- [x] **Phase 6 – Predictions and Leaderboard**
 - [ ] Phase 7 – Fan Chat
 - [ ] Phase 8 – AI Integration
 - [ ] Phase 9 – Frontend

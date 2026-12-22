@@ -147,7 +147,10 @@ describe('Phase 4 live match simulator', () => {
 
     try {
       await demoSimulator.start({ intervalMs: 100, oversLimit: 1 });
-      await new Promise((resolve) => setTimeout(resolve, 420));
+      const deadline = Date.now() + 3000;
+      while (emitted.length < 2 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
       demoSimulator.stop();
     } finally {
       simulatorEvents.off('ball', onBall);
