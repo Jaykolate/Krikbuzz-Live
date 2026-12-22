@@ -77,7 +77,9 @@ npm run dev
 
 The frontend runs on `http://localhost:5173` and proxies `/api` requests to the backend.
 
-## API Endpoints (Phase 1)
+## API Endpoints
+
+### Health (Phase 1)
 
 | Method | Path          | Description                                      |
 | ------ | ------------- | ------------------------------------------------ |
@@ -99,6 +101,25 @@ Sample response (`200 OK` when MongoDB is connected, `503 Service Unavailable` w
 }
 ```
 
+### Authentication & Authorization (Phase 2)
+
+| Method | Path                       | Auth / Role        | Description                                            |
+| ------ | -------------------------- | ------------------ | ------------------------------------------------------ |
+| POST   | `/api/auth/signup`         | Public             | Registers a new `fan` user (ignores client `role`)     |
+| POST   | `/api/auth/login`          | Public             | Verifies credentials and returns a signed JWT + user   |
+| GET    | `/api/auth/me`             | Bearer JWT         | Returns the currently authenticated user               |
+| GET    | `/api/auth/admin/status`   | Bearer JWT + `admin` | Verifies server-side admin role authorization        |
+| PATCH  | `/api/auth/users/:id/role` | Bearer JWT + `admin` | Updates a user's role (`fan` or `admin`)             |
+
+#### Seeding an Admin User
+
+Public signup always creates `fan` accounts. To bootstrap an `admin` account locally, configure `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` and run:
+
+```bash
+cd backend
+npm run seed:admin
+```
+
 ## Running Tests
 
 ```bash
@@ -109,7 +130,7 @@ npm test
 ## Development Roadmap
 
 - [x] **Phase 1 – Project Setup**
-- [ ] Phase 2 – Authentication
+- [x] **Phase 2 – Authentication**
 - [ ] Phase 3 – Cricket Data Model
 - [ ] Phase 4 – Live Match Simulator
 - [ ] Phase 5 – WebSocket Realtime System
