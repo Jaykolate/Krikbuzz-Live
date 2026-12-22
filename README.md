@@ -111,6 +111,23 @@ Sample response (`200 OK` when MongoDB is connected, `503 Service Unavailable` w
 | GET    | `/api/auth/admin/status`   | Bearer JWT + `admin` | Verifies server-side admin role authorization        |
 | PATCH  | `/api/auth/users/:id/role` | Bearer JWT + `admin` | Updates a user's role (`fan` or `admin`)             |
 
+### Matches & Scoring (Phase 3)
+
+| Method | Path                        | Auth / Role          | Description                                                        |
+| ------ | --------------------------- | -------------------- | ------------------------------------------------------------------ |
+| GET    | `/api/matches`              | Public               | Lists all matches with innings score summaries                     |
+| GET    | `/api/matches/:matchId`     | Public               | Returns full match scoreboard, innings summaries, and recent balls |
+| GET    | `/api/matches/:matchId/balls` | Public             | Sequence-ordered ball feed (`?afterSeq=0&innings=1&limit=100`)     |
+| POST   | `/api/matches`              | Bearer JWT + `admin` | Creates a new match and initial 1st innings                        |
+| POST   | `/api/matches/:matchId/balls` | Bearer JWT + `admin` | Records a validated delivery and updates innings/match state     |
+
+**Delivery & Sequence Rules:**
+- Every persisted ball receives a strictly monotonic per-match `seq` (`1, 2, 3, ...`) generated atomically via `Match.lastSeq`.
+- Legal deliveries (`none`, `bye`, `leg_bye`) increment `legalBalls` and advance the over (`0.1` → `0.6` → `1.0`).
+- Non-legal deliveries (`wide`, `no_ball`, `penalty`) add runs/extras and increment `seq` without consuming a legal ball slot.
+- Innings scores are recalculated directly from persisted `Ball` documents for accuracy.
+- 2nd innings starts automatically from `innings_break` with `target = innings1.runs + 1` and finishes when overs end, 10 wickets fall, or the target is chased.
+
 #### Seeding an Admin User
 
 Public signup always creates `fan` accounts. To bootstrap an `admin` account locally, configure `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` and run:
@@ -131,7 +148,7 @@ npm test
 
 - [x] **Phase 1 – Project Setup**
 - [x] **Phase 2 – Authentication**
-- [ ] Phase 3 – Cricket Data Model
+- [x] **Phase 3 – Cricket Data Model**
 - [ ] Phase 4 – Live Match Simulator
 - [ ] Phase 5 – WebSocket Realtime System
 - [ ] Phase 6 – Predictions and Leaderboard
